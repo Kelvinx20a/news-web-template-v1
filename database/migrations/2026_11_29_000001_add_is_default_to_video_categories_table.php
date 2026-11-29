@@ -1,0 +1,49 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('video_categories', function (Blueprint $table) {
+            $table->boolean('is_default')->default(false)->after('is_active');
+        });
+
+        if (DB::table('video_categories')->where('is_default', true)->exists()) {
+            return;
+        }
+
+        $umum = DB::table('video_categories')->where('slug', 'umum')->first();
+        if ($umum) {
+            DB::table('video_categories')->where('id', $umum->id)->update([
+                'is_active' => true,
+                'is_default' => true,
+            ]);
+
+            return;
+        }
+
+        $now = now();
+        DB::table('video_categories')->insert([
+            'name' => 'Umum',
+            'slug' => 'umum',
+            'color' => null,
+            'sort_order' => 0,
+            'is_active' => true,
+            'is_default' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    public function down(): void
+    {
+        Schema::table('video_categories', function (Blueprint $table) {
+            $table->dropColumn('is_default');
+        });
+    }
+};

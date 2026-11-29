@@ -1,0 +1,23 @@
+@import 'summernote/dist/summernote-lite.css';
+
+.note-editor { overflow: hidden; border: 1px solid var(--line); border-radius: .5rem; }
+.note-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; background: var(--paper-alt); border-bottom: 1px solid var(--line); padding: .5rem .625rem; }
+.note-toolbar .note-btn-group { margin: 0 .125rem; }
+.note-toolbar .btn { min-width: 2.375rem; height: 2.375rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--paper); box-shadow: none; }
+.note-toolbar .btn:hover { background: var(--accent-soft); }
+.note-editable { min-height: 22.5rem; padding: 1.125rem 1.25rem; color: var(--ink); background: var(--paper); font: 400 15px/1.7 var(--font-sans); }
+/* Tailwind preflight removes list markers; restore them inside the editor. */
+.note-editable ul,
+.note-editable ol { margin: 0 0 1rem; padding-left: 1.6rem; }
+.note-editable ul { list-style: disc; }
+.note-editable ol { list-style: decimal; }
+.note-editable ul ul { list-style: circle; }
+.note-editable ol ol { list-style: lower-alpha; }
+.note-editable li { margin: 0.25rem 0; }
+.note-toolbar button { cursor: pointer; }
+/* Use Summernote's bundled ribbon glyphs for the custom link/image buttons. */
+.note-toolbar .btn i[class*="note-icon-"] { font-size: 1.05rem; line-height: 1; }
+.note-statusbar { background: var(--paper-alt); border-top: 1px solid var(--line); }
+.note-dialog .modal-content { border: 0; border-radius: .875rem; overflow: hidden; }
+.note-dialog .modal-header { border-bottom: 1px solid var(--line); background: var(--paper-alt); }
+.note-dialog .modal-footer { border-top: 1px solid var(--line); background: var(--paper-alt); }

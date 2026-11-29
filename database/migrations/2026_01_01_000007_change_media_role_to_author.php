@@ -1,0 +1,4 @@
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+return new class extends Migration { public function up(): void { if (DB::getDriverName() !== 'mysql') { DB::table('users')->where('role', 'media')->update(['role' => 'author']); return; } DB::statement("ALTER TABLE users MODIFY role ENUM('admin','media','editor','author') NOT NULL DEFAULT 'author'"); DB::statement("UPDATE users SET role = 'author' WHERE role = 'media'"); DB::statement("ALTER TABLE users MODIFY role ENUM('admin','editor','author') NOT NULL DEFAULT 'author'"); } public function down(): void { if (DB::getDriverName() !== 'mysql') return; DB::statement("ALTER TABLE users MODIFY role ENUM('admin','media') NOT NULL DEFAULT 'media'"); DB::statement("UPDATE users SET role = 'media' WHERE role IN ('editor','author')"); } };
