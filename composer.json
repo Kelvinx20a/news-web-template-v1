@@ -11,7 +11,8 @@
         "intervention/image-laravel": "*",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
-        "mews/purifier": "*"
+        "mews/purifier": "*",
+        "predis/predis": "*"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

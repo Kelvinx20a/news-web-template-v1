@@ -59,7 +59,7 @@ class VideoModuleTest extends TestCase
         $external = $this->makeUser('editor', 'external');
 
         $this->actingAs($editor)->get(route('admin.videos.index'))->assertOk();
-        $this->actingAs($editor)->get(route('admin.videos.create'))->assertOk();
+        $this->actingAs($editor)->get(route('admin.videos.create'))->assertRedirect(route('admin.videos.index', ['create' => 1]));
         $this->actingAs($author)->get(route('admin.videos.index'))->assertForbidden();
         $this->actingAs($external)->get(route('admin.videos.index'))->assertForbidden();
         $this->actingAs($external)->post(route('admin.videos.store'), [])->assertForbidden();
@@ -159,14 +159,9 @@ class VideoModuleTest extends TestCase
         $second = $this->video($olahraga, 'Video Olahraga', 'abcdefghijk', false);
 
         $this->actingAs($editor)->get(route('admin.videos.create'))
-            ->assertOk()
-            ->assertSee('Video Baru')
-            ->assertSee('name="youtube_url"', false)
-            ->assertSee('translations[en][description]', false)
-            ->assertDontSee('name="thumbnail"', false)
-            ->assertDontSee('name="duration_minutes"', false);
+            ->assertRedirect(route('admin.videos.index', ['create' => 1]));
         $this->actingAs($editor)->get(route('admin.videos.edit', $first))
-            ->assertOk()->assertSee('Ubah Video')->assertSee('dQw4w9WgXcQ', false);
+            ->assertRedirect(route('admin.videos.index', ['edit' => $first->id]));
 
         $this->actingAs($editor)->get(route('admin.videos.index'))
             ->assertOk()

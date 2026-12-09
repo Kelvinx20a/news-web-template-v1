@@ -23,6 +23,10 @@
 @endsection
 
 @section('content')
+<div class="reading-progress" aria-hidden="true">
+    <div class="reading-progress__bar" data-reading-progress></div>
+</div>
+
 <div class="site-wrap py-8">
     <p class="breadcrumb">
         <a href="{{ route('home') }}">{{ __('Beranda') }}</a> /
@@ -31,33 +35,22 @@
     </p>
 
     <div class="article-layout">
-        <article>
-            <p class="kicker">{{ $labels->channel($article->channel) }}</p>
-            <h1>{{ $article->title }}</h1>
-            <div class="article-meta">
-                <strong>{{ __('Oleh') }} {{ $article->author->name }}</strong>
-                <span aria-hidden="true">&bull;</span>
-                <time datetime="{{ $article->published_at?->toDateString() }}">{{ $article->published_at?->translatedFormat('d F Y') }}</time>
-                <span aria-hidden="true">&bull;</span>
-                <span>{{ $article->read_minutes }} {{ __('menit baca') }}</span>
+        <article data-reading-article x-data="articleShare({ url: @js($shareUrl), text: @js($article->title) })">
+            <div class="article-reader">
+            <header class="article-heading">
+                <p class="kicker">{{ $labels->channel($article->channel) }}</p>
+                <h1>{{ $article->title }}</h1>
+                <div class="article-meta">
+                    <strong>{{ __('Oleh') }} {{ $article->author->name }}</strong>
+                    <span aria-hidden="true">&bull;</span>
+                    <time datetime="{{ $article->published_at?->toDateString() }}">{{ $article->published_at?->translatedFormat('d F Y') }}</time>
+                    <span aria-hidden="true">&bull;</span>
+                    <span>{{ $article->read_minutes }} {{ __('menit baca') }}</span>
+                </div>
+            </header>
             </div>
 
-            <div
-                class="share-bar"
-                x-data="articleShare({ url: @js($shareUrl), text: @js($article->title) })"
-                aria-label="Bagikan artikel"
-            >
-                <span class="share-label">Bagikan</span>
-                <button class="share-button" type="button" @click="copy()" :aria-label="copied ? 'Tautan tersalin' : 'Salin tautan artikel'">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
-                    <span x-text="copied ? 'Tautan tersalin' : 'Salin tautan'"></span>
-                </button>
-                <a class="share-button" :href="whatsapp" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke WhatsApp">WhatsApp</a>
-                <a class="share-button" :href="twitter" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke X">X</a>
-                <a class="share-button" :href="facebook" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke Facebook">Facebook</a>
-                <span class="share-status" x-show="copied" x-cloak role="status">Tautan artikel disalin ke papan klip.</span>
-            </div>
-
+            <div class="article-media">
             @php
                 $slides = $article->imageMedia->sortBy('sort_order')->values();
                 $defaultCaption = $article->image_caption ?: 'Ilustrasi laporan utama KRONIKA.';
@@ -121,11 +114,6 @@
                                 <button class="carousel-dot" type="button" @click="go({{ $index }})" :class="active === {{ $index }} && 'is-active'" aria-label="Lihat foto {{ $index + 1 }}"></button>
                             @endforeach
                         </div>
-                        <button class="carousel-toggle" type="button" @click="toggleAutoplay()" :aria-label="autoplay ? 'Jeda autoplay' : 'Putar autoplay'" :title="autoplay ? 'Jeda autoplay' : 'Putar autoplay'">
-                            <span x-show="autoplay" x-cloak aria-hidden="true">&#10074;&#10074;</span>
-                            <span x-show="!autoplay" x-cloak aria-hidden="true">&#9654;</span>
-                        </button>
-                        <span class="carousel-hint">Panah &larr; &rarr; &middot; geser &middot; klik foto untuk perbesar</span>
                     </div>
                 @endif
 
@@ -154,31 +142,80 @@
                     </button>
                 </div>
             </div>
+            </div>
 
-            <div class="article-body font-serif text-lg leading-8 text-ink">{!! $article->body !!}</div>
+            <div class="article-reader">
+            <div class="article-body font-serif text-lg leading-8 text-ink" @copy="copyArticleSelection($event)">{!! $article->body !!}</div>
 
-            @if($article->tags->isNotEmpty())
-                <div class="mt-8 flex flex-wrap gap-2">
-                    @foreach($article->tags as $tag)
-                        <a class="tag-chip" href="{{ route('tag.show', $tag->slug) }}">#{{ $labels->tag($tag) }}</a>
-                    @endforeach
-                </div>
+            @php
+                $keywordList = collect(explode(',', (string) $article->keywords))
+                    ->map(fn ($keyword) => trim($keyword))
+                    ->filter()
+                    ->unique(fn ($keyword) => mb_strtolower($keyword))
+                    ->values();
+                $tagsByName = $article->tags->keyBy(fn ($tag) => mb_strtolower($tag->name));
+            @endphp
+
+            @if($keywordList->isNotEmpty() || $article->tags->isNotEmpty())
+                <section class="article-keywords" aria-label="{{ __('Kata kunci artikel') }}">
+                    <span class="article-keywords__label">{{ __('Kata kunci') }}</span>
+                    <div class="article-keywords__list">
+                        @forelse($keywordList as $keyword)
+                            @php $tag = $tagsByName->get(mb_strtolower($keyword)); @endphp
+                            @if($tag)
+                                <a class="tag-chip" href="{{ route('tag.show', $tag->slug) }}">#{{ $labels->tag($tag) }}</a>
+                            @else
+                                <span class="tag-chip">{{ $keyword }}</span>
+                            @endif
+                        @empty
+                            @foreach($article->tags as $tag)
+                                <a class="tag-chip" href="{{ route('tag.show', $tag->slug) }}">#{{ $labels->tag($tag) }}</a>
+                            @endforeach
+                        @endforelse
+                    </div>
+                </section>
             @endif
+
+            <div class="share-bar article-share-bottom" aria-label="Bagikan artikel">
+                <div class="share-lead">
+                    <span class="share-label">Bagikan artikel</span>
+                    <p class="share-hint">Salin tautan atau bagikan ke media sosial.</p>
+                </div>
+                <div class="share-actions">
+                    <button class="share-button is-primary" type="button" @click="copy()" :aria-label="copied ? 'Tautan tersalin' : 'Salin tautan artikel'">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+                        <span x-text="copied ? 'Tautan tersalin' : 'Salin tautan'"></span>
+                    </button>
+                    <a class="share-button" :href="whatsapp" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke WhatsApp">WhatsApp</a>
+                    <a class="share-button" :href="twitter" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke X">X</a>
+                    <a class="share-button" :href="facebook" target="_blank" rel="noopener noreferrer" aria-label="Bagikan ke Facebook">Facebook</a>
+                </div>
+                <span class="share-status" x-show="copied" x-cloak role="status">Tautan artikel disalin ke papan klip.</span>
+            </div>
+            </div>
         </article>
 
         <aside class="article-aside">
-            <div class="section-head">
-                <h2>{{ __('Terpopuler di :name', ['name' => $labels->channel($article->channel)]) }}</h2>
-            </div>
-            @forelse($popular as $item)
-                <div class="latest-item">
-                    <p class="meta">{{ $labels->channel($item->channel) }}</p>
-                    <h3><a href="{{ route('article.show', $item->slug) }}">{{ $item->title }}</a></h3>
-                    <p class="meta">{{ $item->views_total }} {{ __('kali dibaca') }}</p>
+            <div class="popular-panel">
+                <div class="popular-panel__head">
+                    <span class="popular-panel__eyebrow">{{ __('Paling banyak dibaca') }}</span>
+                    <h2>{{ __('Terpopuler di :name', ['name' => $labels->channel($article->channel)]) }}</h2>
+                    <span class="popular-panel__rule" aria-hidden="true"></span>
                 </div>
-            @empty
-                <p class="meta">{{ __('Belum ada berita.') }}</p>
-            @endforelse
+                <div class="popular-panel__list">
+                    @forelse($popular as $item)
+                        <a class="popular-story" href="{{ route('article.show', $item->slug) }}">
+                            <span class="popular-story__rank" aria-hidden="true">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
+                            <div class="popular-story__body">
+                                <p class="meta">{{ $labels->channel($item->channel) }}</p>
+                                <h3>{{ $item->title }}</h3>
+                            </div>
+                        </a>
+                    @empty
+                        <p class="meta">{{ __('Belum ada berita.') }}</p>
+                    @endforelse
+                </div>
+            </div>
             <x-ad-slot type="rectangle" />
         </aside>
     </div>
@@ -190,11 +227,13 @@
             </div>
             <div class="editor-grid">
                 @foreach($related as $item)
-                    <article class="editor-card">
-                        <div class="photo photo-{{ ($loop->iteration % 3) + 1 }}"><x-article-cover :article="$item" /></div>
-                        <p class="kicker">{{ $labels->channel($item->channel) }}</p>
-                        <h3><a href="{{ route('article.show', $item->slug) }}">{{ $item->title }}</a></h3>
-                        <p class="meta">{{ $item->read_minutes }} menit baca</p>
+                    <article class="story-card" data-reveal>
+                        <div class="story-card__media"><x-article-cover :article="$item" /></div>
+                        <div class="story-card__body">
+                            <p class="kicker">{{ $labels->channel($item->channel) }}</p>
+                            <h3 class="story-card__title"><a href="{{ route('article.show', $item->slug) }}">{{ $item->title }}</a></h3>
+                            <p class="story-card__meta">{{ $item->read_minutes }} {{ __('menit baca') }}</p>
+                        </div>
                     </article>
                 @endforeach
             </div>

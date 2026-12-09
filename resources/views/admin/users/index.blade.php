@@ -195,8 +195,9 @@
                             </label>
                         </div>
                         <label class="field">
-                            <span>Password <small x-show="editing">(kosongkan jika tidak diubah)</small></span>
-                            <input class="input" name="password" type="password" :required="!editing" autocomplete="new-password">
+                            <span x-text="editing ? 'Password baru' : 'Password'"></span> <i class="req" x-show="!editing">*</i>
+                            <input class="input" name="password" x-ref="userPassword" type="password" :required="!editing" autocomplete="new-password" :placeholder="editing ? 'Kosongkan jika tidak mengganti password' : 'Minimal 8 karakter'">
+                            <small class="text-xs font-normal text-ink-soft" x-text="editing ? 'Mengisi kolom ini akan menetapkan password baru dan menggantikan password lama pengguna.' : 'Password ini dipakai pengguna untuk masuk pertama kali.'"></small>
                         </label>
                     </div>
                 </div>

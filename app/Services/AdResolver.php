@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Ad;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 
 /** Memilih iklan tayang per slot satu kali setiap request. */
 class AdResolver
@@ -22,11 +23,12 @@ class AdResolver
             return $this->resolved[$slot] = null;
         }
 
-        $ad = Ad::forSlot($slot)
-            ->active()
-            ->applicable()
-            ->ordered()
-            ->first();
+        $version = ContentCache::version(ContentCache::ADS_VERSION);
+        $ad = Cache::store('content')->remember(
+            "content:ads:v{$version}:slot:{$slot}",
+            now()->addMinutes(10),
+            fn () => Ad::forSlot($slot)->active()->applicable()->ordered()->first()
+        );
 
         if ($ad) {
             Ad::whereKey($ad->id)->increment('impressions');

@@ -3,6 +3,9 @@
 @php
     $cover = $article->coverMedia;
     $coverUrl = $cover?->url ?: $article->image_url;
+    $fallbackLabel = $article->channel
+        ? app(\App\Services\DbLabelLocalizer::class)->channel($article->channel)
+        : config('kronika.name', 'KRONIKA');
 @endphp
 
 @if($cover?->is_youtube)
@@ -17,4 +20,9 @@
     </span>
 @elseif($coverUrl)
     <img class="media-fill" src="{{ $coverUrl }}" alt="{{ $article->title }}" loading="lazy">
+@else
+    <span class="media-fallback" aria-hidden="true">
+        <span class="media-fallback__mark">K</span>
+        <span class="media-fallback__label">{{ $fallbackLabel }}</span>
+    </span>
 @endif

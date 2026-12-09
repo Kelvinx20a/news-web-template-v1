@@ -7,75 +7,6 @@
             <p class="text-xs font-bold uppercase tracking-[.18em] text-accent">PANEL REDAKSI</p>
             <h1 class="mt-2 font-serif text-4xl font-bold text-ink">Dashboard</h1>
         </div>
-        <a class="admin-btn admin-btn-dark" href="{{ route('admin.articles.create') }}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
-            Artikel Baru
-        </a>
-    </div>
-
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="stat-card">
-            <span class="text-xs text-ink-soft">Draf</span>
-            <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $drafts }}</strong>
-        </div>
-        <div class="stat-card">
-            <span class="text-xs text-ink-soft">Menunggu Tinjauan</span>
-            <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $reviews }}</strong>
-        </div>
-        <div class="stat-card">
-            <span class="text-xs text-ink-soft">Artikel Terbit</span>
-            <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $published }}</strong>
-        </div>
-        <div class="stat-card">
-            <span class="text-xs text-ink-soft">Total Artikel</span>
-            <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $total }}</strong>
-        </div>
-    </div>
-
-    {{-- Ringkasan lintas modul sesuai hak akses --}}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="stat-card">
-            <span class="text-xs text-ink-soft">Notifikasi belum dibaca</span>
-            <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $unreadCount }}</strong>
-        </div>
-        @if($canManageBreaking)
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Breaking News</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $breakingCount }}</strong>
-            </div>
-        @endif
-        @if($canManageContent)
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Total Video</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $videoTotal }}</strong>
-            </div>
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Iklan Aktif</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $adStats['active'] }} / {{ $adStats['total'] }}</strong>
-            </div>
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Tayangan Iklan</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ number_format($adStats['impressions']) }}</strong>
-            </div>
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Klik Iklan</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ number_format($adStats['clicks']) }}</strong>
-            </div>
-        @endif
-        @if($isAdmin)
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Total Pengguna</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $userStats['total'] }}</strong>
-            </div>
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Pengguna Aktif</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $userStats['active'] }}</strong>
-            </div>
-            <div class="stat-card">
-                <span class="text-xs text-ink-soft">Internal / Eksternal</span>
-                <strong class="mt-2 block font-serif text-3xl font-bold text-ink">{{ $userStats['internal'] }} / {{ $userStats['external'] }}</strong>
-            </div>
-        @endif
     </div>
 
     {{-- Visualisasi ringkas: SVG/CSS murni --}}
@@ -142,32 +73,6 @@
             <section class="rounded-xl border border-line bg-paper p-5 shadow-sm">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                        <p class="text-xs font-bold uppercase tracking-[.18em] text-accent">VIDEO</p>
-                        <h2 class="mt-1 font-serif text-xl font-bold text-ink">Distribusi per Kategori</h2>
-                    </div>
-                    <a class="text-sm font-semibold text-accent hover:underline" href="{{ route('admin.videos.index') }}">Lihat semua</a>
-                </div>
-                <div class="mt-4 space-y-3">
-                    @forelse($videoCategories as $category)
-                        @php $percent = $videoTotal > 0 ? (int) round(($category->videos_count / $videoTotal) * 100) : 0; @endphp
-                        <div>
-                            <div class="flex items-center justify-between text-xs">
-                                <span class="font-semibold text-ink">{{ $category->name }}</span>
-                                <strong class="text-ink">{{ $category->videos_count }} &middot; {{ $percent }}%</strong>
-                            </div>
-                            <div class="mt-1 h-2 overflow-hidden rounded-full bg-paper-alt">
-                                <div class="h-full rounded-full bg-accent" style="width: {{ $percent }}%; background-color: {{ $category->color ?: 'var(--accent)' }}"></div>
-                            </div>
-                        </div>
-                    @empty
-                        <p class="text-sm text-ink-soft">Belum ada kategori video.</p>
-                    @endforelse
-                </div>
-            </section>
-
-            <section class="rounded-xl border border-line bg-paper p-5 shadow-sm">
-                <div class="flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
                         <p class="text-xs font-bold uppercase tracking-[.18em] text-accent">IKLAN</p>
                         <h2 class="mt-1 font-serif text-xl font-bold text-ink">Slot &amp; Kinerja</h2>
                     </div>
@@ -205,7 +110,7 @@
         <div class="overflow-x-auto">
             <div class="min-w-[760px]">
                 <div class="grid grid-cols-[minmax(16rem,2fr)_8rem_9rem_7.5rem_6rem] items-center gap-4 border-b border-line bg-paper-alt px-4 py-3 text-xs font-bold uppercase tracking-wide text-ink-soft">
-                    <span>Judul</span><span>Kanal</span><span>Penulis</span><span>Status</span><span>Aksi</span>
+                    <span>Judul</span><span>Kategori</span><span>Penulis</span><span>Status</span><span>Aksi</span>
                 </div>
                 @forelse($recent as $article)
                     <div
@@ -213,15 +118,15 @@
                         tabindex="0"
                         role="button"
                         aria-label="Ubah artikel {{ $article->title }}"
-                        @click="window.location = @js(route('admin.articles.edit', $article))"
-                        @keydown.enter.prevent="window.location = @js(route('admin.articles.edit', $article))"
+                        @click="window.location = @js(route('admin.articles.index', ['edit' => $article->id]))"
+                        @keydown.enter.prevent="window.location = @js(route('admin.articles.index', ['edit' => $article->id]))"
                     >
                         <strong class="row-title font-semibold text-ink">{{ $article->title }}</strong>
                         <span class="text-ink-soft">{{ $article->channel->name }}</span>
                         <span class="truncate text-ink-soft">{{ $article->author->name }}</span>
                         <span class="status-pill status-{{ $article->status }}">{{ ucfirst($article->status) }}</span>
                         <span class="flex">
-                            <a class="admin-btn admin-btn-sm admin-btn-soft-blue" href="{{ route('admin.articles.edit', $article) }}">
+                            <a class="admin-btn admin-btn-sm admin-btn-soft-blue" href="{{ route('admin.articles.index', ['edit' => $article->id]) }}">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
                                 Ubah
                             </a>
@@ -258,33 +163,6 @@
         @if($canManageContent)
             <section class="overflow-hidden rounded-xl border border-line bg-paper shadow-sm">
                 <div class="flex items-center justify-between border-b border-line px-5 py-4">
-                    <h2 class="font-serif text-lg font-bold text-ink">Video Terbaru</h2>
-                    <a class="text-sm font-semibold text-accent hover:underline" href="{{ route('admin.videos.index') }}">Lihat semua</a>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full min-w-[420px] text-sm">
-                        <thead class="border-b border-line text-left text-xs font-bold uppercase tracking-wide text-ink-soft">
-                            <tr><th class="px-5 py-2">Judul</th><th class="py-2">Kategori</th><th class="py-2">Waktu</th></tr>
-                        </thead>
-                        <tbody class="divide-y divide-line">
-                            @forelse($videos as $video)
-                                <tr class="admin-row">
-                                    <td class="px-5 py-3">
-                                        <a class="row-title font-semibold text-ink hover:text-accent hover:underline" href="{{ route('admin.videos.edit', $video) }}">{{ $video->title }}</a>
-                                    </td>
-                                    <td class="py-3 text-ink-soft">{{ $video->category?->name ?? '-' }}</td>
-                                    <td class="py-3 text-xs text-ink-soft">{{ ($video->published_at ?: $video->created_at)?->diffForHumans() }}</td>
-                                </tr>
-                            @empty
-                                <tr><td class="px-5 py-3 text-ink-soft" colspan="3">Belum ada video.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <section class="overflow-hidden rounded-xl border border-line bg-paper shadow-sm">
-                <div class="flex items-center justify-between border-b border-line px-5 py-4">
                     <h2 class="font-serif text-lg font-bold text-ink">Iklan Terbaru</h2>
                     <a class="text-sm font-semibold text-accent hover:underline" href="{{ route('admin.ads.index') }}">Lihat semua</a>
                 </div>
@@ -297,7 +175,7 @@
                             @forelse($ads as $ad)
                                 <tr class="admin-row">
                                     <td class="px-5 py-3">
-                                        <a class="row-title font-semibold text-ink hover:text-accent hover:underline" href="{{ route('admin.ads.edit', $ad) }}">{{ $ad->name }}</a>
+                                        <a class="row-title font-semibold text-ink hover:text-accent hover:underline" href="{{ route('admin.ads.index', ['edit' => $ad->id]) }}">{{ $ad->name }}</a>
                                     </td>
                                     <td class="py-3 text-ink-soft">{{ ucfirst($ad->slot) }}</td>
                                     <td class="py-3"><span class="status-pill {{ $ad->is_active ? 'is-on' : 'is-off' }}">{{ $ad->status_label }}</span></td>
@@ -338,7 +216,10 @@
         <section class="overflow-hidden rounded-xl border border-line bg-paper shadow-sm">
             <div class="flex items-center justify-between border-b border-line px-5 py-4">
                 <h2 class="font-serif text-lg font-bold text-ink">Notifikasi Terbaru</h2>
-                <a class="text-sm font-semibold text-accent hover:underline" href="{{ route('admin.notifications.index') }}">Lihat semua</a>
+                <div class="flex items-center gap-3">
+                    <span class="admin-badge">Belum dibaca: <b>{{ $unreadCount }}</b></span>
+                    <a class="text-sm font-semibold text-accent hover:underline" href="{{ route('admin.notifications.index') }}">Lihat semua</a>
+                </div>
             </div>
             <div class="space-y-3 p-5">
                 @forelse($notifications as $notification)

@@ -43,12 +43,16 @@
             </select>
         </label>
         <label class="field">
-            <span>Dari</span>
-            <input class="input" type="date" name="date_from" value="{{ $date_from ?? '' }}">
-        </label>
-        <label class="field">
-            <span>Sampai</span>
-            <input class="input" type="date" name="date_to" value="{{ $date_to ?? '' }}">
+            <span>Rentang waktu</span>
+            <select class="input" name="rentang">
+                <option value="" @selected(($rentang ?? '') === '')>Pilih rentang</option>
+                <option value="today" @selected(($rentang ?? '') === 'today')>Hari ini</option>
+                <option value="7d" @selected(($rentang ?? '') === '7d')>7 hari terakhir</option>
+                <option value="30d" @selected(($rentang ?? '') === '30d')>30 hari terakhir</option>
+                <option value="90d" @selected(($rentang ?? '') === '90d')>90 hari terakhir</option>
+                <option value="1y" @selected(($rentang ?? '') === '1y')>1 tahun terakhir</option>
+                <option value="all" @selected(($rentang ?? '') === 'all')>Semua waktu</option>
+            </select>
         </label>
         @if($isArticles)
             <label class="field">

@@ -80,7 +80,7 @@ class KronikaModulesTest extends TestCase
         $external = $this->user('editor', 'external');
 
         $this->actingAs($admin)->get(route('admin.ads.index'))->assertOk();
-        $this->actingAs($admin)->get(route('admin.ads.create'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.ads.create'))->assertRedirect(route('admin.ads.index', ['create' => 1]));
         $this->actingAs($author)->get(route('admin.ads.index'))->assertForbidden();
         $this->actingAs($external)->get(route('admin.ads.index'))->assertForbidden();
         $this->actingAs($external)->post(route('admin.ads.store'), [])->assertForbidden();
@@ -115,9 +115,51 @@ class KronikaModulesTest extends TestCase
         $this->actingAs($admin)->post(route('admin.ads.store'), [
             'name' => 'Format Salah',
             'slot' => 'banner',
-            'image' => UploadedFile::fake()->create('iklan.png', 10, 'image/png'),
+            'image' => UploadedFile::fake()->create('iklan.pdf', 10, 'application/pdf'),
             'target_url' => 'https://example.com/format',
         ])->assertSessionHasErrors('image');
+
+        // PNG diterima karena paling sering dipakai untuk kreatif iklan.
+        $this->actingAs($admin)->post(route('admin.ads.store'), [
+            'name' => 'Iklan PNG',
+            'slot' => 'leaderboard',
+            'image' => UploadedFile::fake()->create('iklan.png', 10, 'image/png'),
+            'target_url' => 'https://example.com/png',
+            'is_active' => 1,
+        ])->assertRedirect()->assertSessionHas('toast.type', 'created');
+
+        $this->assertDatabaseHas('ads', ['name' => 'Iklan PNG', 'slot' => 'leaderboard']);
+    }
+
+    public function test_public_ad_slots_only_expose_management_link_to_admins(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('ads/beranda.jpg', 'gambar');
+
+        $admin = $this->user('admin');
+        $ad = Ad::create([
+            'name' => 'Iklan Beranda',
+            'slot' => 'banner',
+            'image_path' => 'ads/beranda.jpg',
+            'target_url' => 'https://example.test/beranda',
+            'width' => 728,
+            'height' => 90,
+            'is_active' => true,
+            'created_by' => $admin->id,
+        ]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertDontSee('PARIWARA')
+            ->assertSee('SPACE IKLAN')
+            ->assertSee(route('ad.click', $ad), false)
+            ->assertDontSee(route('admin.ads.index'), false);
+
+        $this->actingAs($admin)->get(route('home'))
+            ->assertOk()
+            ->assertSee('SPACE IKLAN')
+            ->assertSee(route('admin.ads.index', ['slot' => 'banner']), false)
+            ->assertDontSee(route('ad.click', $ad), false);
     }
 
     public function test_ads_have_separate_forms_and_list_can_be_filtered(): void
@@ -148,13 +190,9 @@ class KronikaModulesTest extends TestCase
         ]);
 
         $this->actingAs($admin)->get(route('admin.ads.create'))
-            ->assertOk()
-            ->assertSee('Iklan Baru')
-            ->assertSee('name="target_url"', false)
-            ->assertDontSee('name="width"', false)
-            ->assertDontSee('name="height"', false);
+            ->assertRedirect(route('admin.ads.index', ['create' => 1]));
         $this->actingAs($admin)->get(route('admin.ads.edit', $first))
-            ->assertOk()->assertSee('Ubah Iklan')->assertSee('Iklan Leaderboard');
+            ->assertRedirect(route('admin.ads.index', ['edit' => $first->id]));
 
         $this->actingAs($admin)->get(route('admin.ads.index'))
             ->assertOk()
@@ -402,6 +440,41 @@ class KronikaModulesTest extends TestCase
             ->assertSee('<p class="kicker">Nasional</p>', false);
     }
 
+    public function test_home_live_tv_embed_renders_when_configured(): void
+    {
+        config(['kronika.live_tv_embed' => 'https://www.youtube.com/embed/live-kronika']);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Siaran Langsung KRONIKA TV')
+            ->assertSee('https://www.youtube.com/embed/live-kronika', false);
+    }
+
+    public function test_editor_picks_filter_and_home_link(): void
+    {
+        $channel = $this->channel();
+        $author = $this->author($this->user('author'));
+        $pick = $this->publishedArticle($channel, $author, 'Laporan Kurasi Editor');
+        $pick->update(['is_editors_pick' => true]);
+        $this->publishedArticle($channel, $author, 'Laporan Reguler Redaksi');
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee(route('search', ['pilihan' => 'editor']), false)
+            ->assertSee('Laporan Kurasi Editor');
+
+        $this->get(route('search', ['pilihan' => 'editor']))
+            ->assertOk()
+            ->assertSee('Pilihan Editor')
+            ->assertSee('Laporan Kurasi Editor')
+            ->assertDontSee('Laporan Reguler Redaksi');
+
+        $this->get(route('search'))
+            ->assertOk()
+            ->assertSee('Laporan Kurasi Editor')
+            ->assertSee('Laporan Reguler Redaksi');
+    }
+
     public function test_search_tag_and_berita_archive_work(): void
     {
         $channel = $this->channel();
@@ -609,8 +682,7 @@ class KronikaModulesTest extends TestCase
             ->assertDontSee('name="article_id"', false)
             ->assertDontSee('name="time"', false);
         $this->actingAs($admin)->get(route('admin.articles.create'))
-            ->assertOk()
-            ->assertDontSee('name="is_breaking"', false);
+            ->assertRedirect(route('admin.articles.index', ['create' => 1]));
         $this->actingAs($internalAuthor)->get(route('admin.breaking-news.index'))->assertOk();
         $this->actingAs($internalEditor)->get(route('admin.breaking-news.index'))->assertOk();
         $this->actingAs($externalAuthor)->get(route('admin.breaking-news.index'))->assertForbidden();

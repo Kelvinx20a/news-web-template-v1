@@ -15,6 +15,7 @@ class SearchController extends Controller
         $channelSlug = $request->string('kanal')->toString();
         $range = $request->string('rentang')->toString();
         $sort = $request->string('urut')->toString();
+        $pilihan = strtolower(trim($request->string('pilihan')->toString()));
 
         $query = Article::with(['channel', 'author', 'coverMedia'])
             ->withLocaleTranslations()
@@ -39,6 +40,9 @@ class SearchController extends Controller
         if ($request->boolean('lensa')) {
             $query->where('show_in_lensa', true);
         }
+        if ($pilihan === 'editor') {
+            $query->where('is_editors_pick', true);
+        }
 
         $ranges = [
             '24j' => 1, '7h' => 7, '30h' => 30, 'tahun' => 365,
@@ -58,7 +62,7 @@ class SearchController extends Controller
                 ->through(fn (Article $article) => $localizer->localize($article)),
             'channels' => Channel::where('is_active', true)->orderBy('sort_order')->get(),
             'term' => $term,
-            'filters' => ['kanal' => $channelSlug, 'rentang' => $range, 'urut' => $sort],
+            'filters' => ['kanal' => $channelSlug, 'rentang' => $range, 'urut' => $sort, 'pilihan' => $pilihan],
         ]);
     }
 }

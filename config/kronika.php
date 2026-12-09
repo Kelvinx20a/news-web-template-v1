@@ -13,6 +13,7 @@ return [
         'dark_mode' => false,
     ],
     'ads' => ['enabled' => true],
+    'live_tv_embed' => env('KRONIKA_LIVE_TV_EMBED'),
     'data_source' => env('KRONIKA_DATA_SOURCE', 'dummy'),
     'locales' => ['id', 'en', 'zh'],
     'default_locale' => 'id',

@@ -35,6 +35,15 @@ class ArticleController extends Controller
 
         $localized = $localizer->localize($article);
 
+        // Hitung satu kali per sesi per artikel, tanpa menyentuh updated_at.
+        $viewed = (array) session('viewed_articles', []);
+        if (!in_array($article->id, $viewed, true)) {
+            Article::whereKey($article->id)->toBase()->increment('views_total');
+            $viewed[] = $article->id;
+            session(['viewed_articles' => array_slice($viewed, -60)]);
+            $localized->views_total = (int) $localized->views_total + 1;
+        }
+
         return view('article.show', [
             'article' => $localized,
             'title' => $localized->title,

@@ -5,18 +5,31 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use App\Services\ContentCache;
 
 class Ad extends Model
 {
     use SoftDeletes;
 
-    public const SLOTS = ['leaderboard', 'banner', 'rectangle', 'halfpage'];
+    protected static function booted(): void
+    {
+        static::saved(fn () => ContentCache::bump(ContentCache::ADS_VERSION));
+        static::deleted(fn () => ContentCache::bump(ContentCache::ADS_VERSION));
+        static::restored(fn () => ContentCache::bump(ContentCache::ADS_VERSION));
+    }
+
+    public const SLOTS = ['leaderboard', 'billboard', 'banner', 'inline', 'rectangle', 'halfpage'];
+
+    /** Slot yang punya penempatan publik aktif. Billboard disimpan hanya untuk kompatibilitas data lama. */
+    public const PUBLIC_SLOTS = ['leaderboard', 'banner', 'inline', 'rectangle', 'halfpage'];
 
     public const DEFAULT_SIZES = [
-        'leaderboard' => [970, 90],
-        'banner' => [728, 90],
+        'leaderboard' => [1200, 200],
+        'billboard' => [970, 250],
+        'banner' => [1200, 200],
+        'inline' => [1200, 200],
         'rectangle' => [300, 250],
-        'halfpage' => [300, 600],
+        'halfpage' => [340, 680],
     ];
 
     protected $fillable = [
@@ -61,7 +74,15 @@ class Ad extends Model
 
     public function getImageUrlAttribute(): string
     {
-        return \Illuminate\Support\Facades\Storage::disk('public')->url($this->image_path);
+        $url = \Illuminate\Support\Facades\Storage::disk('public')->url($this->image_path);
+
+        // URL relatif supaya tetap tampil di localhost, 127.0.0.1, maupun domain produksi.
+        $path = parse_url($url, PHP_URL_PATH) ?: $url;
+
+        // Gambar baru harus langsung terlihat setelah edit tanpa cache browser lama.
+        return $this->updated_at
+            ? $path.'?v='.$this->updated_at->getTimestamp()
+            : $path;
     }
 
     public function getStatusLabelAttribute(): string

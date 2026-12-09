@@ -1,30 +1,54 @@
-@props(['type' => 'banner'])
+@props(['type' => 'banner', 'wide' => false])
 @if(config('kronika.ads.enabled'))
     @php
         $slotMap = [
             'leaderboard' => 'leaderboard',
-            'in-feed banner' => 'banner',
+            'billboard' => 'billboard',
+            'in-feed banner' => 'inline',
             'banner' => 'banner',
+            'inline' => 'inline',
             'rectangle' => 'rectangle',
             'halfpage' => 'halfpage',
         ];
         $slot = $slotMap[$type] ?? 'banner';
-        [$width, $height] = \App\Models\Ad::DEFAULT_SIZES[$slot];
         $ad = app(\App\Services\AdResolver::class)->resolve($slot);
+        $canManage = auth()->check() && auth()->user()->canManageGlobalContent();
+        $slotMeta = [
+            'leaderboard' => ['Leaderboard', '1200 × 200 · rasio 6:1'],
+            'billboard' => ['Billboard', '970 × 250'],
+            'inline' => ['In-feed', '1200 × 200 · rasio 6:1'],
+            'banner' => ['Banner', '1200 × 200 · rasio 6:1'],
+            'rectangle' => ['Rectangle', 'Mengikuti panel'],
+            'halfpage' => ['Halfpage', 'Mengikuti aside'],
+        ];
+        [$slotName, $slotSize] = $slotMeta[$slot] ?? [ucfirst($slot), ''];
+        $slotLabel = $slotSize !== '' ? $slotName.' · '.$slotSize : $slotName;
     @endphp
-    <div class="ad-slot ad-slot--{{ $slot }} my-6" aria-label="PARIWARA">
-        <p class="text-kicker font-bold tracking-widest text-ink-soft">PARIWARA</p>
-        @if($ad)
-            <a class="ad-slot__link" href="{{ route('ad.click', $ad) }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="{{ $ad->name }}">
-                <img src="{{ $ad->image_url }}" alt="{{ $ad->name }}" loading="lazy" width="{{ $ad->width }}" height="{{ $ad->height }}">
-            </a>
-        @else
-            <p class="text-meta text-ink-soft">{{ __('Ruang iklan :slot', ['slot' => $type]) }} &middot; {{ $width }}&times;{{ $height }}</p>
+    <div class="ad-slot ad-slot--{{ $slot }} {{ $wide ? 'ad-slot--wide' : '' }} {{ $canManage ? 'ad-slot--admin' : '' }}" aria-label="SPACE IKLAN">
+        @if($canManage)
+            <a class="ad-slot__manage" href="{{ route('admin.ads.index', ['slot' => $slot]) }}" title="{{ __('Kelola iklan :slot', ['slot' => $slotLabel]) }}">
         @endif
-        @auth
-            @if(auth()->user()->canManageGlobalContent())
-                <a class="ad-slot__hint underline" href="{{ route('admin.ads.index') }}">{{ __('Kelola iklan') }}</a>
+
+        @if(! $ad || $canManage)
+            <p class="ad-slot__label">SPACE IKLAN</p>
+        @endif
+
+        @if($ad)
+            @if($canManage)
+                <span class="ad-slot__link">
+                    <img src="{{ $ad->image_url }}" alt="{{ $ad->name }}" loading="lazy" width="{{ $ad->width }}" height="{{ $ad->height }}">
+                </span>
+            @else
+                <a class="ad-slot__link" href="{{ route('ad.click', $ad) }}" target="_blank" rel="noopener noreferrer nofollow" aria-label="{{ $ad->name }}">
+                    <img src="{{ $ad->image_url }}" alt="{{ $ad->name }}" loading="lazy" width="{{ $ad->width }}" height="{{ $ad->height }}">
+                </a>
             @endif
-        @endauth
+        @else
+            <span class="ad-slot__empty">{{ $canManage ? __('Klik untuk memasang iklan :slot', ['slot' => $slotLabel]) : __('Ruang iklan :slot', ['slot' => $slotLabel]) }}</span>
+        @endif
+
+        @if($canManage)
+            </a>
+        @endif
     </div>
 @endif

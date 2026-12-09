@@ -91,7 +91,7 @@
                     </p>
                 </div>
                 <div>
-                    <h3>KANAL BERITA</h3>
+                    <h3>KATEGORI BERITA</h3>
                     <p>
                         Beranda<br />Ekonomi & Bisnis<br />Politik & Hukum<br />Nasional<br />Internasional<br />Teknologi
                         & Sains<br />Olahraga<br />Kolom & Opini Publik

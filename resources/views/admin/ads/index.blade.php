@@ -9,34 +9,55 @@
         slots: @js($slots),
         sizes: @js($sizes),
         ads: @js($adPayload),
+        hasErrors: @js($errors->any()),
+        old: @js($oldAd),
+        errors: @js($errors->all()),
         filterSlot: @js((string) $filterSlot),
         filterStatus: @js((string) $filterStatus),
+        initialOpen: @js(request()->has('create') ? 'create' : (request()->filled('edit') ? 'edit' : '')),
+        initialEdit: @js($initialEdit),
     })"
     @keydown.escape.window="handleEscape()"
     @keydown.ctrl.enter.window.prevent="submitForm()"
     @keydown.meta.enter.window.prevent="submitForm()"
     @admin:close-dropdowns.window="closeDropdowns()"
 >
-    <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-            <p class="text-xs font-bold uppercase tracking-[.18em] text-accent">PENGATURAN TAMPILAN</p>
-            <h1 class="mt-2 font-serif text-4xl font-bold text-ink">Iklan</h1>
-            <p class="mt-1 text-sm text-ink-soft">Kelola gambar, ukuran, tautan, dan masa tayang setiap ruang iklan.</p>
+    <div class="ads-hero">
+        <div class="ads-hero__copy">
+            <p class="ads-hero__kicker">PUSAT KAMPANYE</p>
+            <h1>Iklan</h1>
+            <p class="ads-hero__lead">Kelola gambar, ukuran, tautan, dan masa tayang setiap ruang iklan dari satu tempat.</p>
+            <div class="ads-hero__metrics">
+                <div><strong>{{ $stats['total'] }}</strong><span>Total iklan</span></div>
+                <div><strong>{{ $stats['active'] }}</strong><span>Aktif</span></div>
+                <div><strong>{{ number_format($stats['impressions']) }}</strong><span>Tayangan</span></div>
+                <div><strong>{{ number_format($stats['clicks']) }}</strong><span>Klik</span></div>
+            </div>
         </div>
-        <button class="admin-btn admin-btn-dark" type="button" @click="openCreate()">
+        <button class="admin-btn admin-btn-dark ads-hero__cta" type="button" @click="openCreate()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             Tambah Iklan
         </button>
     </div>
 
-    <div class="grid gap-3 sm:grid-cols-3">
-        <div class="stat-card"><p class="text-xs font-bold uppercase tracking-wide text-ink-soft">Total iklan</p><p class="mt-2 font-serif text-3xl font-bold text-ink">{{ $stats['total'] }}</p></div>
-        <div class="stat-card"><p class="text-xs font-bold uppercase tracking-wide text-ink-soft">Aktif</p><p class="mt-2 font-serif text-3xl font-bold text-ink">{{ $stats['active'] }}</p></div>
-        <div class="stat-card"><p class="text-xs font-bold uppercase tracking-wide text-ink-soft">Slot tersedia</p><p class="mt-2 font-serif text-3xl font-bold text-ink">{{ count($slots) }}</p></div>
+    <div class="ads-slot-grid" aria-label="Ringkasan slot iklan">
+        @foreach($slotSummaries as $slot)
+            <a
+                class="ads-slot-card {{ $slot['active'] > 0 ? 'is-live' : '' }}"
+                href="{{ route('admin.ads.index', array_filter(['slot' => $slot['slot'], 'status' => $filterStatus])) }}"
+            >
+                <span class="ads-slot-card__top">
+                    <span class="ads-slot-card__label">{{ $slot['label'] }}</span>
+                    <span class="ads-slot-card__dot" aria-hidden="true"></span>
+                </span>
+                <span class="ads-slot-card__size">{{ $slot['size'] }} &middot; {{ $slot['ratio'] }}</span>
+                <span class="ads-slot-card__meta">{{ $slot['active'] }} aktif dari {{ $slot['total'] }} iklan</span>
+            </a>
+        @endforeach
     </div>
 
     <form class="admin-filter-bar" method="GET" action="{{ route('admin.ads.index') }}" x-ref="filterForm">
-        <x-admin.search :value="$q" placeholder="Cari nama atau tautan iklan..." label="Cari iklan" class="admin-search-article" />
+        <x-admin.search :value="$q" placeholder="Cari nama iklan..." label="Cari iklan" class="admin-search-article" />
         <x-admin.filter-select
             name="slot"
             model="filterSlot"
@@ -97,9 +118,9 @@
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-3">
                                         <img class="h-12 w-20 rounded border border-line object-contain" src="{{ $ad->image_url }}" alt="{{ $ad->name }}" loading="lazy">
-                                        <div>
-                                            <strong class="row-title block font-semibold text-ink">{{ $ad->name }}</strong>
-                                            <a class="text-xs text-accent hover:underline" href="{{ $ad->target_url }}" target="_blank" rel="noopener noreferrer" @click.stop>{{ \Illuminate\Support\Str::limit($ad->target_url, 40) }}</a>
+                                        <div class="min-w-0">
+                                            <strong class="row-title block truncate font-semibold text-ink">{{ $ad->name }}</strong>
+                                            <span class="text-xs text-ink-soft">{{ $ad->is_active ? 'Siap tayang' : 'Disimpan sebagai nonaktif' }}</span>
                                         </div>
                                     </div>
                                 </td>
@@ -168,6 +189,19 @@
             >
                 @csrf
                 <input type="hidden" name="_method" x-bind:value="editing ? 'PUT' : 'POST'">
+                <input type="hidden" name="id" x-bind:value="form.id || ''">
+
+                <template x-if="errors.length">
+                    <div class="ad-form-errors" role="alert">
+                        <strong>Iklan belum tersimpan.</strong>
+                        <ul>
+                            <template x-for="(message, index) in errors" :key="index">
+                                <li x-text="message"></li>
+                            </template>
+                        </ul>
+                        <p>Periksa kembali isian di bawah, lalu simpan lagi.</p>
+                    </div>
+                </template>
 
                 <div class="form-guide">
                     <span class="form-guide-icon" aria-hidden="true">
@@ -175,7 +209,7 @@
                     </span>
                     <div>
                         <strong>Panduan pengisian</strong>
-                        <p>1 Identitas &rarr; 2 Gambar &rarr; 3 Penayangan. Ukuran iklan mengikuti ukuran asli gambar.</p>
+                            <p>1 Identitas &rarr; 2 Gambar &rarr; 3 Penayangan. Horizontal memakai rasio 6:1 (1200 × 200); Rectangle dan Halfpage mengikuti panel.</p>
                     </div>
                 </div>
 
@@ -202,7 +236,7 @@
                         </label>
                         <label class="field sm:col-span-2">
                             <span>URL tujuan <i class="req">*</i></span>
-                            <input class="input" type="url" name="target_url" x-model="form.target_url" placeholder="https://..." required>
+                            <input class="input" type="url" name="target_url" x-model="form.target_url" maxlength="1000" placeholder="https://..." required>
                             <small class="text-xs font-normal text-ink-soft">Tautan harus diawali http:// atau https://.</small>
                         </label>
                     </div>
@@ -213,32 +247,38 @@
                         <b class="section-badge">02</b>
                         <div>
                             <p class="section-title">GAMBAR IKLAN</p>
-                            <p class="section-hint">Gambar yang tampil pada ruang iklan. JPEG, JPG, WebP, AVIF, atau GIF maksimal 5 MB.</p>
+                            <p class="section-hint">JPEG, JPG, PNG, WebP, AVIF, atau GIF maksimal 5 MB. Pratinjau dikunci mengikuti rasio slot.</p>
                         </div>
                     </div>
                     <div
-                        class="profile-upload-card"
+                        class="profile-upload-card profile-upload-card--stacked"
                         data-upload-zone
                         x-ref="imageZone"
                         :class="imageName && 'is-dragging'"
                         @dragover.prevent
                         @drop.prevent="if ($event.dataTransfer?.files?.length) { $refs.imageInput.files = $event.dataTransfer.files; $refs.imageInput.dispatchEvent(new Event('change', { bubbles: true })); }"
-                        @click="if (!$event.target.closest('button, label')) $refs.imageInput.click()"
+                        @click="if (!$event.target.closest('button, label, input')) $refs.imageInput.click()"
                     >
-                        <span class="profile-upload-avatar">
-                            <template x-if="form.image_preview"><img :src="form.image_preview" alt="Pratinjau iklan"></template>
-                            <span x-show="!form.image_preview" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
+                        <div class="ad-preview" :style="previewStyle">
+                            <template x-if="form.image_preview">
+                                <img :src="form.image_preview" alt="Pratinjau iklan">
+                            </template>
+                            <span class="ad-preview__empty" x-show="!form.image_preview" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
+                                <b x-text="slotLabel"></b>
+                                <small x-text="slotSize"></small>
                             </span>
-                        </span>
-                        <div class="profile-upload-copy">
-                            <strong>Gambar iklan</strong>
-                            <span x-text="imageName || 'Tarik gambar ke sini atau pilih dari perangkat'"></span>
-                            <small x-text="imageSize ? 'Ukuran asli: ' + imageSize : 'JPEG, JPG, WebP, AVIF, GIF &middot; maksimal 5 MB'"></small>
                         </div>
-                        <div class="profile-upload-actions">
-                            <label class="admin-btn admin-btn-sm admin-btn-ghost" for="ad-image" x-text="editing ? 'Ganti gambar' : 'Pilih gambar'"></label>
-                            <input class="sr-only" id="ad-image" x-ref="imageInput" type="file" name="image" accept="image/jpeg,image/webp,image/avif,image/gif" :required="!editing" @change="imageSelected($event)">
+                        <div class="ad-upload-row">
+                            <div class="profile-upload-copy">
+                                <strong>Gambar iklan</strong>
+                                <span x-text="imageName || 'Tarik gambar ke sini atau pilih dari perangkat'"></span>
+                                <small x-text="imageSize ? 'Ukuran asli: ' + imageSize + ' · slot ' + slotLabel + ' (' + slotSize + ')' : 'JPEG, JPG, PNG, WebP, AVIF, GIF · maksimal 5 MB'"></small>
+                            </div>
+                            <div class="profile-upload-actions">
+                                <label class="admin-btn admin-btn-sm admin-btn-ghost" for="ad-image" x-text="editing ? 'Ganti gambar' : 'Pilih gambar'"></label>
+                                <input class="sr-only" id="ad-image" x-ref="imageInput" type="file" name="image" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" :required="!editing" @change="imageSelected($event)">
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -261,8 +301,9 @@
                             <input class="input" type="datetime-local" name="ends_at" x-model="form.ends_at">
                         </label>
                         <label class="field">
-                            <span>Urutan</span>
+                            <span>Prioritas</span>
                             <input class="input" type="number" name="sort_order" x-model="form.sort_order" min="0" max="65535">
+                            <small class="text-xs font-normal text-ink-soft">Angka lebih kecil tampil lebih dulu jika ada beberapa iklan aktif di slot yang sama.</small>
                         </label>
                         <div class="field sm:col-span-2">
                             <span>Status iklan</span>

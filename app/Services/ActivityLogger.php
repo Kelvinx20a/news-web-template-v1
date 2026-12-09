@@ -241,10 +241,10 @@ class ActivityLogger
         }
 
         $route = match ($log->subject_type) {
-            'article' => 'admin.articles.edit',
+            'article' => 'admin.articles.index',
             'breaking_news' => 'admin.breaking-news.index',
-            'video' => 'admin.videos.edit',
-            'ad' => 'admin.ads.edit',
+            'video' => 'admin.videos.index',
+            'ad' => 'admin.ads.index',
             'user' => 'admin.users.edit',
             default => null,
         };

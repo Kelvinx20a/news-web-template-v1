@@ -19,7 +19,7 @@
             <a href="#"><span class="menu-icon">▧</span><span class="menu-label">Media</span></a>
             <a href="#"><span class="menu-icon">#</span><span class="menu-label">Tag</span></a>
             <a href="#"><span class="menu-icon">♙</span><span class="menu-label">Penulis</span></a>
-            <a href="#"><span class="menu-icon">▦</span><span class="menu-label">Kanal</span></a>
+            <a href="#"><span class="menu-icon">▦</span><span class="menu-label">Kategori</span></a>
         </nav>
         <a class="mt-auto flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-ink-soft hover:bg-accent-soft hover:text-accent" href="{{ route('home') }}"><span class="menu-icon">↗</span><span class="menu-label">Lihat Situs</span></a>
     </aside>

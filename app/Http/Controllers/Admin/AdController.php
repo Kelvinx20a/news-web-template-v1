@@ -33,11 +33,27 @@ class AdController extends Controller
             ->when($filterStatus === 'inactive', fn ($builder) => $builder->where('is_active', false));
 
         $ads = $query->ordered()->paginate(15)->withQueryString();
+        $initialEdit = $request->filled('edit') ? Ad::find((int) $request->input('edit')) : null;
+
+        // Modal iklan perlu tahu kenapa submit terakhir gagal, supaya tidak terlihat "tidak terjadi apa-apa".
+        $oldId = old('id');
+        $oldImage = $oldId ? (string) (Ad::find($oldId)?->image_url ?? '') : '';
 
         return view('admin.ads.index', [
             'ads' => $ads,
-            'slots' => Ad::SLOTS,
+            'slots' => Ad::PUBLIC_SLOTS,
             'sizes' => Ad::DEFAULT_SIZES,
+            'oldAd' => [
+                'id' => $oldId,
+                'name' => old('name', ''),
+                'slot' => old('slot', ''),
+                'target_url' => old('target_url', ''),
+                'starts_at' => old('starts_at', ''),
+                'ends_at' => old('ends_at', ''),
+                'sort_order' => old('sort_order', 0),
+                'is_active' => (bool) old('is_active', false),
+                'image_preview' => $oldImage,
+            ],
             'adPayload' => $ads->getCollection()->map(fn (Ad $ad) => [
                 'id' => $ad->id,
                 'name' => $ad->name,
@@ -51,6 +67,14 @@ class AdController extends Controller
                 'sort_order' => $ad->sort_order,
                 'is_active' => (bool) $ad->is_active,
             ])->values()->all(),
+            'initialEdit' => $initialEdit ? [
+                'id' => $initialEdit->id, 'name' => $initialEdit->name, 'slot' => $initialEdit->slot,
+                'image_url' => $initialEdit->image_url, 'target_url' => $initialEdit->target_url,
+                'width' => $initialEdit->width, 'height' => $initialEdit->height,
+                'starts_at' => $initialEdit->starts_at?->format('Y-m-d\\TH:i') ?? '',
+                'ends_at' => $initialEdit->ends_at?->format('Y-m-d\\TH:i') ?? '',
+                'sort_order' => $initialEdit->sort_order, 'is_active' => (bool) $initialEdit->is_active,
+            ] : null,
             'q' => $q,
             'filterSlot' => $filterSlot,
             'filterStatus' => $filterStatus,
@@ -59,13 +83,29 @@ class AdController extends Controller
             'stats' => [
                 'total' => Ad::count(),
                 'active' => Ad::where('is_active', true)->count(),
+                'impressions' => (int) Ad::sum('impressions'),
+                'clicks' => (int) Ad::sum('clicks'),
             ],
+            'slotSummaries' => collect(Ad::PUBLIC_SLOTS)->map(function (string $slot) {
+                $size = Ad::DEFAULT_SIZES[$slot] ?? [0, 0];
+                $base = Ad::where('slot', $slot);
+
+                return [
+                    'slot' => $slot,
+                    'label' => ucfirst($slot),
+                    'size' => $size[0].'×'.$size[1],
+                    'ratio' => $slot === 'halfpage' ? '1:2' : ($slot === 'rectangle' ? '6:5' : '6:1'),
+                    'total' => (clone $base)->count(),
+                    'active' => (clone $base)->where('is_active', true)->count(),
+                ];
+            })->all(),
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return $this->form(new Ad);
+        abort_unless($request->user()?->canManageGlobalContent(), 403);
+        return redirect()->route('admin.ads.index', ['create' => 1]);
     }
 
     public function store(Request $request)
@@ -85,9 +125,10 @@ class AdController extends Controller
             ]));
     }
 
-    public function edit(Ad $ad)
+    public function edit(Request $request, Ad $ad)
     {
-        return $this->form($ad);
+        abort_unless($request->user()?->canManageGlobalContent(), 403);
+        return redirect()->route('admin.ads.index', ['edit' => $ad->id]);
     }
 
     public function update(Request $request, Ad $ad)
@@ -205,15 +246,6 @@ class AdController extends Controller
         ]));
     }
 
-    private function form(Ad $ad)
-    {
-        return view('admin.ads.form', [
-            'ad' => $ad,
-            'slots' => Ad::SLOTS,
-            'sizes' => Ad::DEFAULT_SIZES,
-        ]);
-    }
-
     private function log(string $event, string $description, Ad $ad, array $old = [], array $extraNew = [], array $options = []): mixed
     {
         return $this->activity->log($event, $description, array_merge([
@@ -235,7 +267,7 @@ class AdController extends Controller
             'Ukuran' => $ad->width.'×'.$ad->height,
             'Mulai' => $ad->starts_at?->format('d M Y H:i') ?: '-',
             'Selesai' => $ad->ends_at?->format('d M Y H:i') ?: '-',
-            'Urutan' => (string) $ad->sort_order,
+            'Prioritas' => (string) $ad->sort_order,
             'Status' => $ad->status_label,
         ];
     }
@@ -245,8 +277,8 @@ class AdController extends Controller
         $rules = [
             'name' => ['required', 'string', 'max:80'],
             'slot' => ['required', Rule::in(Ad::SLOTS)],
-            'image' => [Rule::requiredIf($creating), 'nullable', 'file', 'mimes:jpg,jpeg,webp,avif,gif', 'max:5120'],
-            'target_url' => ['required', 'url', 'max:500', 'regex:/^https?:\/\//i'],
+            'image' => [Rule::requiredIf($creating), 'nullable', 'file', 'mimes:jpg,jpeg,png,webp,avif,gif', 'max:5120'],
+            'target_url' => ['required', 'url', 'max:1000', 'regex:/^https?:\/\//i'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],
@@ -254,8 +286,10 @@ class AdController extends Controller
         ];
         $data = $request->validate($rules, [
             'image.required' => 'Gambar iklan wajib diunggah.',
-            'image.mimes' => 'Format gambar harus JPEG, JPG, WebP, AVIF, atau GIF.',
+            'image.mimes' => 'Format gambar harus JPEG, JPG, PNG, WebP, AVIF, atau GIF.',
             'image.max' => 'Ukuran gambar maksimal 5 MB.',
+            'name.max' => 'Nama iklan maksimal 80 karakter.',
+            'target_url.max' => 'Tautan iklan maksimal 1000 karakter.',
             'target_url.regex' => 'Tautan iklan harus diawali http:// atau https://.',
             'ends_at.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);

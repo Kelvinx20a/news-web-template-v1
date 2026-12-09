@@ -62,7 +62,8 @@ class RoleIsolationTest extends TestCase
         $this->actingAs($externalA)->get(route('admin.articles.edit', $articleB))->assertForbidden();
         $this->actingAs($externalA)->put(route('admin.articles.update', $articleB), [])->assertForbidden();
         $this->actingAs($externalA)->delete(route('admin.articles.destroy', $articleB))->assertForbidden();
-        $this->actingAs($externalA)->get(route('admin.articles.edit', $articleA))->assertOk();
+        $this->actingAs($externalA)->get(route('admin.articles.edit', $articleA))
+            ->assertRedirect(route('admin.articles.index', ['edit' => $articleA->id]));
     }
 
     public function test_author_cannot_delete_and_gets_draft_review_publish_only(): void

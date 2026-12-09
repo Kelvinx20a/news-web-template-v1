@@ -98,6 +98,7 @@ class ReportController extends Controller
     {
         $filters = $request->validate([
             'type' => 'nullable|in:articles,users',
+            'rentang' => 'nullable|in:today,7d,30d,90d,1y,all',
             'date_from' => 'nullable|date_format:Y-m-d',
             'date_to' => 'nullable|date_format:Y-m-d',
             'status' => 'nullable|in:draft,review,published,archived',
@@ -107,8 +108,24 @@ class ReportController extends Controller
         ]);
 
         $filters['type'] = $filters['type'] ?? 'articles';
+        $filters['rentang'] = $filters['rentang'] ?? '';
+
         $dateFrom = $filters['date_from'] ?? null;
         $dateTo = $filters['date_to'] ?? null;
+
+        if ($filters['rentang'] !== '') {
+            $today = Carbon::today();
+            [$dateFrom, $dateTo] = match ($filters['rentang']) {
+                'today' => [$today->toDateString(), $today->toDateString()],
+                '7d' => [$today->copy()->subDays(6)->toDateString(), $today->toDateString()],
+                '30d' => [$today->copy()->subDays(29)->toDateString(), $today->toDateString()],
+                '90d' => [$today->copy()->subDays(89)->toDateString(), $today->toDateString()],
+                '1y' => [$today->copy()->subYear()->addDay()->toDateString(), $today->toDateString()],
+                'all' => [null, null],
+                default => [$dateFrom, $dateTo],
+            };
+        }
+
         if ($dateFrom && $dateTo && $dateFrom > $dateTo) {
             [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
         }

@@ -72,21 +72,39 @@ const uploadBar = (zone) => {
     return bar;
 };
 
+const uploadReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clearUploadTimers = (zone) => {
+    clearTimeout(zone._kronikaUploadTimer);
+    clearTimeout(zone._kronikaFadeTimer);
+};
+
 window.kronikaUpload = {
     begin(zone, label = 'Mengunggah gambar...') {
         if (!zone) return;
-        clearTimeout(zone._kronikaUploadTimer);
+        clearUploadTimers(zone);
         zone.classList.add('is-uploading');
         const bar = uploadBar(zone);
-        bar.classList.remove('is-done', 'is-error');
-        bar.querySelector('.upload-progress-fill').style.width = '80%';
-        bar.querySelector('.upload-progress-percent').textContent = '80%';
+        bar.classList.remove('is-done', 'is-error', 'is-fading');
+        const fill = bar.querySelector('.upload-progress-fill');
+        const percent = bar.querySelector('.upload-progress-percent');
+        fill.style.width = '0%';
+        percent.textContent = '0%';
         bar.querySelector('.upload-progress-status').textContent = label;
+        const generation = zone._kronikaUploadGeneration = (zone._kronikaUploadGeneration || 0) + 1;
+        const advance = () => {
+            if (zone._kronikaUploadGeneration !== generation || !bar.isConnected) return;
+            fill.style.width = '80%';
+            percent.textContent = '80%';
+        };
+        if (uploadReducedMotion()) advance();
+        else requestAnimationFrame(() => requestAnimationFrame(advance));
     },
     // Untuk XHR sungguhan: 80% saat mulai, naik sampai 98% mengikuti progress.
     update(zone, ratio, label) {
         if (!zone) return;
-        const percent = 80 + Math.round(Math.max(0, Math.min(1, Number(ratio) || 0)) * 18);
+        const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+        const eased = 1 - (1 - clamped) ** 2;
+        const percent = 80 + Math.round(eased * 18);
         const bar = uploadBar(zone);
         bar.querySelector('.upload-progress-fill').style.width = percent + '%';
         bar.querySelector('.upload-progress-percent').textContent = percent + '%';
@@ -94,25 +112,32 @@ window.kronikaUpload = {
     },
     finish(zone, label = 'Selesai') {
         if (!zone) return;
-        clearTimeout(zone._kronikaUploadTimer);
+        clearUploadTimers(zone);
+        zone._kronikaUploadGeneration = (zone._kronikaUploadGeneration || 0) + 1;
         zone.classList.remove('is-uploading');
         const bar = uploadBar(zone);
-        bar.classList.remove('is-error');
+        bar.classList.remove('is-error', 'is-fading');
         bar.classList.add('is-done');
         bar.querySelector('.upload-progress-fill').style.width = '100%';
         bar.querySelector('.upload-progress-percent').textContent = '100%';
         bar.querySelector('.upload-progress-status').textContent = label;
-        zone._kronikaUploadTimer = setTimeout(() => bar.remove(), 1200);
+        const reduced = uploadReducedMotion();
+        const fadeDelay = reduced ? 0 : 650;
+        zone._kronikaFadeTimer = setTimeout(() => bar.classList.add('is-fading'), fadeDelay);
+        zone._kronikaUploadTimer = setTimeout(() => bar.remove(), fadeDelay + (reduced ? 0 : 450));
     },
     fail(zone, label = 'Gagal mengunggah') {
         if (!zone) return;
-        clearTimeout(zone._kronikaUploadTimer);
+        clearUploadTimers(zone);
+        zone._kronikaUploadGeneration = (zone._kronikaUploadGeneration || 0) + 1;
         zone.classList.remove('is-uploading');
         const bar = uploadBar(zone);
-        bar.classList.remove('is-done');
+        bar.classList.remove('is-done', 'is-fading');
         bar.classList.add('is-error');
         bar.querySelector('.upload-progress-status').textContent = label;
-        zone._kronikaUploadTimer = setTimeout(() => bar.remove(), 2400);
+        const fadeDelay = uploadReducedMotion() ? 0 : 1900;
+        zone._kronikaFadeTimer = setTimeout(() => bar.classList.add('is-fading'), fadeDelay);
+        zone._kronikaUploadTimer = setTimeout(() => bar.remove(), fadeDelay + 450);
     },
 };
 
@@ -120,9 +145,11 @@ document.addEventListener('change', (event) => {
     const input = event.target instanceof Element ? event.target.closest('input[type="file"]') : null;
     if (!input || !input.files?.length) return;
     const zone = input.closest('[data-upload-zone], .profile-upload-card, .dropzone, .image-upload');
-    if (!zone) return;
+    // Dropzone artikel mengelola baranya sendiri agar pratinjau hanya muncul
+    // setelah progress selesai. Hindari double timer dari listener umum.
+    if (!zone || zone.hasAttribute('data-upload-manual')) return;
     window.kronikaUpload.begin(zone, 'Menyiapkan pratinjau...');
-    clearTimeout(zone._kronikaUploadTimer);
+    clearUploadTimers(zone);
     zone._kronikaUploadTimer = setTimeout(() => window.kronikaUpload.finish(zone, 'Selesai'), 900);
 });
 
@@ -399,11 +426,36 @@ window.videoManager = (config = {}) => ({
     categoryDeleting: false,
     pendingDeleteCategory: null,
 
+    init() {
+        this.$nextTick(() => {
+            if (config.initialOpen === 'create') this.openCreate();
+            if (config.initialOpen === 'edit' && config.initialEdit) this.openEdit(config.initialEdit);
+        });
+    },
+
     get youtubeId() {
         return youtubeIdFrom(this.form.youtube);
     },
+    get youtubeThumb() {
+        return this.youtubeId ? `https://i.ytimg.com/vi/${this.youtubeId}/hqdefault.jpg` : '';
+    },
     get youtubePreview() {
-        return this.youtubeId ? `https://www.youtube-nocookie.com/embed/${this.youtubeId}` : '';
+        if (!this.youtubeId) return '';
+        const params = new URLSearchParams({ autoplay: '1', rel: '0', playsinline: '1' });
+        if (typeof window !== 'undefined' && window.location?.origin) {
+            params.set('origin', window.location.origin);
+        }
+        return `https://www.youtube.com/embed/${this.youtubeId}?${params.toString()}`;
+    },
+    get youtubeWatchUrl() {
+        return this.youtubeId ? `https://www.youtube.com/watch?v=${this.youtubeId}` : '';
+    },
+    previewPlaying: false,
+    startPreview() {
+        if (this.youtubeId) this.previewPlaying = true;
+    },
+    stopPreview() {
+        this.previewPlaying = false;
     },
     get submitLabel() {
         return this.editing ? 'Simpan Perubahan' : 'Simpan Video';
@@ -416,6 +468,7 @@ window.videoManager = (config = {}) => ({
         this.editing = false;
         this.formAction = this.storeAction;
         this.form = blankVideoForm(this.firstCategory);
+        this.previewPlaying = false;
         this.categoryModalOpen = false;
         this.categoryDeleteOpen = false;
         this.deleteOpen = false;
@@ -438,6 +491,7 @@ window.videoManager = (config = {}) => ({
             published_at: video.published_at || '',
             is_active: !!video.is_active,
         };
+        this.previewPlaying = false;
         this.categoryModalOpen = false;
         this.categoryDeleteOpen = false;
         this.deleteOpen = false;
@@ -644,35 +698,87 @@ const blankAdForm = (slots = []) => ({
     starts_at: '', ends_at: '', sort_order: 0, is_active: true,
 });
 
+// Validasi gagal: pulihkan isian lama supaya pengguna tidak kehilangan pekerjaannya.
+const initialAdForm = (config = {}) => {
+    const base = blankAdForm(config.slots || []);
+    if (!config.hasErrors) return base;
+
+    const old = config.old || {};
+    return {
+        ...base,
+        id: old.id ? Number(old.id) || null : null,
+        name: old.name || '',
+        slot: old.slot || base.slot,
+        image_preview: old.image_preview || '',
+        target_url: old.target_url || '',
+        starts_at: old.starts_at || '',
+        ends_at: old.ends_at || '',
+        sort_order: old.sort_order ?? 0,
+        is_active: !!old.is_active,
+    };
+};
+
 // Modal iklan di halaman indeks: ukuran gambar terdeteksi otomatis saat unggah.
 window.adManager = (config = {}) => ({
-    formOpen: false,
+    formOpen: !!config.hasErrors,
     deleteOpen: false,
-    editing: false,
+    editing: !!(config.hasErrors && config.old?.id),
     deleteAction: '',
     deleteTitle: '',
-    formAction: config.storeAction || '',
+    formAction: config.hasErrors && config.old?.id
+        ? `${config.baseAction}/${config.old.id}`
+        : (config.storeAction || ''),
     storeAction: config.storeAction || '',
     baseAction: config.baseAction || '',
-    slots: config.slots || [],
+    baseSlots: config.slots || [],
+    slots: (() => {
+        const base = config.slots || [];
+        const wanted = config.hasErrors ? config.old?.slot : null;
+        return wanted && !base.includes(wanted) ? [...base, wanted] : base;
+    })(),
     sizes: config.sizes || {},
     filterSlot: config.filterSlot || '',
     filterStatus: config.filterStatus || '',
     filterSlotOpen: false,
     filterStatusOpen: false,
-    form: blankAdForm(config.slots || []),
+    errors: config.errors || [],
+    form: initialAdForm(config),
     imageName: '',
     imageSize: '',
     imageObjectUrl: null,
+
+    init() {
+        this.$nextTick(() => {
+            if (config.initialOpen === 'create') this.openCreate();
+            if (config.initialOpen === 'edit' && config.initialEdit) this.openEdit(config.initialEdit);
+        });
+    },
 
     get submitLabel() {
         return this.editing ? 'Simpan Perubahan' : 'Simpan Iklan';
     },
 
+    get slotLabel() {
+        const slot = this.form.slot || '';
+        return slot ? slot.charAt(0).toUpperCase() + slot.slice(1) : 'Iklan';
+    },
+
+    get slotSize() {
+        const size = this.sizes[this.form.slot];
+        return Array.isArray(size) ? `${size[0]} × ${size[1]} px` : '';
+    },
+
+    get previewStyle() {
+        const size = this.sizes[this.form.slot] || [970, 90];
+        return `--ad-preview-ratio: ${size[0]} / ${size[1]}; --ad-preview-ratio-value: ${size[0] / size[1]}`;
+    },
+
     openCreate() {
         this.editing = false;
         this.formAction = this.storeAction;
+        this.slots = this.baseSlots;
         this.form = blankAdForm(this.slots);
+        this.errors = [];
         this.resetImage();
         this.deleteOpen = false;
         this.closeDropdowns();
@@ -682,6 +788,9 @@ window.adManager = (config = {}) => ({
     openEdit(ad) {
         this.editing = true;
         this.formAction = `${this.baseAction}/${ad.id}`;
+        this.slots = ad.slot && !this.baseSlots.includes(ad.slot)
+            ? [...this.baseSlots, ad.slot]
+            : this.baseSlots;
         this.form = {
             id: ad.id,
             name: ad.name || '',
@@ -693,6 +802,7 @@ window.adManager = (config = {}) => ({
             sort_order: ad.sort_order ?? 0,
             is_active: !!ad.is_active,
         };
+        this.errors = [];
         this.resetImage();
         this.imageName = '';
         this.imageSize = ad.width && ad.height ? `${ad.width}×${ad.height}` : '';
@@ -1183,10 +1293,15 @@ window.articleManager = (initial = {}) => ({
     imageUploading: false,
     imageUploadError: '',
     imageUploadName: '',
+    imagePendingUrl: '',
+    imageUploadTimer: null,
+    imageUploadStartedAt: 0,
+    initialOpen: initial.initialOpen || '',
     dragActive: false,
     mediaItems: [],
     mediaInput: null,
     mediaPayload: null,
+    mediaUploadTimer: null,
     keywordAction: initial.keywordAction || '',
     form: {
         title: '', image_caption: '', keywords: '', body: '',
@@ -1209,6 +1324,10 @@ window.articleManager = (initial = {}) => ({
     init() {
         window.addEventListener('kronika:link', () => this.openLinkModal());
         window.addEventListener('kronika:picture', () => this.openImageModal());
+        this.$nextTick(() => {
+            if (this.initialOpen === 'create') this.openCreate();
+            if (this.initialOpen === 'edit' && initial.initialEdit) this.openEdit(initial.initialEdit);
+        });
     },
 
     openCreate() {
@@ -1527,6 +1646,7 @@ window.articleManager = (initial = {}) => ({
     },
 
     resetMedia(existing = []) {
+        clearTimeout(this.mediaUploadTimer);
         this.releaseMediaPreviews();
         const images = (Array.isArray(existing) ? existing : []).filter((item) => item.type !== 'video');
         this.mediaItems = images.map((item, index) => ({
@@ -1548,7 +1668,7 @@ window.articleManager = (initial = {}) => ({
         });
     },
 
-    addFiles(files) {
+    addFiles(files, zone = null) {
         const incoming = [...(files || [])].filter((file) => file instanceof File);
         if (!incoming.length) return;
         const room = Math.max(0, 20 - this.mediaItems.length);
@@ -1560,27 +1680,47 @@ window.articleManager = (initial = {}) => ({
         if (valid.length !== incoming.length) {
             window.alert('Hanya foto JPG, PNG, dan WebP yang didukung. Video dikelola di menu Video.');
         }
+        const host = zone || this.$refs.mediaInput?.closest('.dropzone');
+        window.kronikaUpload.begin(host, 'Menyiapkan pratinjau...');
+        clearTimeout(this.mediaUploadTimer);
         valid.slice(0, room).forEach((file) => {
             this.mediaItems.push({
                 key: `new-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                 id: null,
-                url: URL.createObjectURL(file),
+                url: '',
                 name: file.name,
                 caption: '',
                 is_cover: this.mediaItems.length === 0,
                 file,
+                pending: true,
             });
         });
         this.syncMediaInput();
+        this.mediaUploadTimer = setTimeout(() => {
+            window.kronikaUpload.finish(host, 'Selesai');
+            this.revealPendingMedia();
+        }, 900);
+    },
+
+    revealPendingMedia() {
+        let changed = false;
+        this.mediaItems.forEach((item) => {
+            if (item.pending && item.file && !item.url) {
+                item.url = URL.createObjectURL(item.file);
+                item.pending = false;
+                changed = true;
+            }
+        });
+        if (changed) this.syncMediaInput();
     },
 
     fileSelected(event) {
-        this.addFiles(event.target.files);
+        this.addFiles(event.target.files, event.target.closest('.dropzone'));
     },
 
     fileDropped(event) {
         this.dragActive = false;
-        this.addFiles(event.dataTransfer?.files);
+        this.addFiles(event.dataTransfer?.files, this.$refs.mediaInput?.closest('.dropzone'));
     },
 
     setCover(item) {
@@ -1743,26 +1883,29 @@ window.articleManager = (initial = {}) => ({
     },
 
     openImageModal() {
+        clearTimeout(this.imageUploadTimer);
         this.imageForm = { url: '', alt: '' };
         this.imageDragActive = false;
         this.imageUploading = false;
         this.imageUploadError = '';
         this.imageUploadName = '';
+        this.imagePendingUrl = '';
         this.imageModalOpen = true;
         this.$nextTick(() => this.$refs.imageUrl?.focus());
     },
 
     imageSelected(event) {
-        this.uploadEditorImage(event.target.files?.[0]);
-        event.target.value = '';
+        const input = event.target;
+        this.uploadEditorImage(input?.files?.[0], input?.closest('.dropzone'));
+        if (input) input.value = '';
     },
 
     imageDropped(event) {
         this.imageDragActive = false;
-        this.uploadEditorImage(event.dataTransfer?.files?.[0]);
+        this.uploadEditorImage(event.dataTransfer?.files?.[0], this.$refs.imageFile?.closest('.dropzone'));
     },
 
-    async uploadEditorImage(file) {
+    async uploadEditorImage(file, zone) {
         if (!file) return;
         if (!file.type.startsWith('image/')) {
             this.imageUploadError = 'Hanya file gambar yang didukung (JPG, PNG, WebP, GIF).';
@@ -1772,9 +1915,15 @@ window.articleManager = (initial = {}) => ({
             this.imageUploadError = 'Ukuran gambar maksimal 5 MB.';
             return;
         }
+        clearTimeout(this.imageUploadTimer);
         this.imageUploadError = '';
         this.imageUploading = true;
         this.imageUploadName = file.name;
+        // URL kosong saat upload berjalan => pratinjau belum ditampilkan.
+        this.imageForm.url = '';
+        this.imagePendingUrl = '';
+        this.imageUploadStartedAt = Date.now();
+        window.kronikaUpload.begin(zone, 'Mengunggah gambar...');
         try {
             const body = new FormData();
             body.append('file', file);
@@ -1787,13 +1936,30 @@ window.articleManager = (initial = {}) => ({
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.message || 'Gagal mengunggah gambar.');
-            this.imageForm.url = data.url;
             if (!this.imageForm.alt) this.imageForm.alt = data.name || file.name;
+            this.imagePendingUrl = data.url;
+            const elapsed = Date.now() - this.imageUploadStartedAt;
+            this.imageUploadTimer = setTimeout(() => {
+                window.kronikaUpload.finish(zone, 'Selesai');
+                this.revealEditorImage();
+            }, Math.max(0, 650 - elapsed));
         } catch (error) {
+            window.kronikaUpload.fail(zone, 'Gagal mengunggah');
             this.imageUploadError = error.message || 'Gagal mengunggah gambar.';
-        } finally {
+            this.imagePendingUrl = '';
             this.imageUploading = false;
         }
+    },
+
+    revealEditorImage() {
+        if (!this.imagePendingUrl || this.imageUploadError) {
+            this.imageUploading = false;
+            return;
+        }
+        this.imageForm.url = this.imagePendingUrl;
+        this.imagePendingUrl = '';
+        this.imageUploadName = '';
+        this.imageUploading = false;
     },
 
     saveImage() {
@@ -2042,7 +2208,10 @@ window.userManager = (initial = {}) => ({
         this.accountTypeOpen = false;
         this.clearAvatar();
         this.formOpen = true;
-        this.$nextTick(() => this.$refs.userName?.focus());
+        this.$nextTick(() => {
+            if (this.$refs.userPassword) this.$refs.userPassword.value = '';
+            this.$refs.userName?.focus();
+        });
     },
     openEdit(user) {
         this.editing = true;
@@ -2065,7 +2234,10 @@ window.userManager = (initial = {}) => ({
         this.historyError = '';
         this.formOpen = true;
         this.loadHistory(user.id);
-        this.$nextTick(() => this.$refs.userName?.focus());
+        this.$nextTick(() => {
+            if (this.$refs.userPassword) this.$refs.userPassword.value = '';
+            this.$refs.userName?.focus();
+        });
     },
     async loadHistory(id) {
         this.historyLoading = true;

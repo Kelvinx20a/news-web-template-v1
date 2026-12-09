@@ -14,13 +14,13 @@
                 </div>
             </div>
         @endif
-        <p class="editorial-flags-hint">Centang bagian yang akan menampilkan artikel ini. Hanya redaksi internal yang dapat mengubahnya.</p>
+        <p class="editorial-flags-hint">Centang bagian yang akan menampilkan artikel ini, termasuk halaman Pilihan Editor. Hanya redaksi internal yang dapat mengubahnya.</p>
         <div class="editorial-flags-grid">
             @foreach([
                 'is_featured' => ['Fokus Utama', 'Hero beranda'],
-                'is_editors_pick' => ['Pilihan Editor', 'Grid pilihan editor'],
-                'is_opinion' => ['Kolom Opini', 'Bagian opini & esai'],
-                'show_in_lensa' => ['Lensa Kronika', 'Jurnalisme visual'],
+                'is_editors_pick' => ['Pilihan Editor', 'Muncul di beranda dan halaman Pilihan Editor'],
+                'is_opinion' => ['Kolom Opini', 'Bagian opini & esai di beranda'],
+                'show_in_lensa' => ['Lensa Kronika', 'Jurnalisme visual di beranda'],
             ] as $flag => $meta)
                 @php
                     $flagValue = is_array($article)

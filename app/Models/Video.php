@@ -4,10 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Services\ContentCache;
 
 class Video extends Model
 {
     use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => ContentCache::bump(ContentCache::VIDEOS_VERSION));
+        static::deleted(fn () => ContentCache::bump(ContentCache::VIDEOS_VERSION));
+        static::restored(fn () => ContentCache::bump(ContentCache::VIDEOS_VERSION));
+    }
 
     public const SOURCE_YOUTUBE = 'youtube';
 

@@ -23,6 +23,42 @@ class Channel extends Model
         return $this->hasMany(Article::class);
     }
 
+    /**
+     * Urutan kategori mengikuti urutan section di beranda.
+     */
+    public const HOMEPAGE_ORDER = [
+        'ekonomi-bisnis',
+        'politik',
+        'nasional',
+        'internasional',
+        'teknologi',
+        'olahraga',
+        'opini',
+        'berita',
+    ];
+
+    public function homepageRank(): int
+    {
+        $rank = array_search($this->slug, self::HOMEPAGE_ORDER, true);
+
+        return $rank === false ? 100 : $rank;
+    }
+
+    public function homepagePlacement(): string
+    {
+        return match ($this->slug) {
+            'ekonomi-bisnis' => 'Beranda: Market Desk',
+            'politik' => 'Beranda: Sorotan Politik',
+            'nasional' => 'Beranda: Grid Nasional',
+            'internasional' => 'Beranda: Rail Dunia',
+            'teknologi' => 'Beranda: Feature Teknologi',
+            'olahraga' => 'Beranda: Scoreboard',
+            'opini' => 'Beranda: Opini & Esai',
+            'berita' => 'Arsip seluruh berita',
+            default => 'Beranda: grid kategori tambahan',
+        };
+    }
+
     /** Kanal induk "Berita" menampilkan arsip seluruh artikel terbit. */
     public function isArchive(): bool
     {

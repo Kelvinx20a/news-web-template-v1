@@ -31,9 +31,21 @@ class ArticleController extends Controller
         $query->when($request->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$request->q.'%'));
         $query->when($request->filled('channel_id'), fn ($q) => $q->where('channel_id', $request->channel_id));
         $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->status));
+        $channels = $this->orderedChannels();
+        $initialEdit = null;
+        if ($request->filled('edit')) {
+            $initialEdit = Article::with(['channel', 'author', 'media', 'translations'])
+                ->visibleTo($user)->find((int) $request->input('edit'));
+        }
         return view('admin.articles.index', [
             'articles' => $query->paginate(20)->withQueryString(),
-            'channels' => Channel::orderBy('name')->get(),
+            'channels' => $channels,
+            'topViewed' => Article::with(['channel', 'author'])
+                ->visibleTo($user)
+                ->where('views_total', '>', 0)
+                ->orderByDesc('views_total')
+                ->take(5)
+                ->get(),
             'authors' => $this->assignableAuthors($user),
             'tags' => \App\Models\Tag::orderBy('name')->get(),
             'statusOptions' => $this->statusOptions($request),
@@ -43,24 +55,14 @@ class ArticleController extends Controller
             'canDeleteArticles' => $user->canDeleteArticles(),
             'translationsByArticle' => \App\Models\ArticleTranslation::whereIn('article_id', $query->pluck('id'))
                 ->get()->groupBy('article_id'),
+            'initialEdit' => $initialEdit,
         ]);
     }
 
     public function create(Request $request)
     {
         $this->authorize('create', Article::class);
-        $user = $request->user();
-
-        return view('admin.articles.form', [
-            'article' => new Article,
-            'channels' => Channel::orderBy('name')->get(),
-            'authors' => $this->assignableAuthors($user),
-            'statusOptions' => $this->statusOptions($request),
-            'canManageStatus' => $this->canManageStatus($request),
-            'canManageChannels' => $user->canManageGlobalContent(),
-            'canManageEditorialFlags' => $user->canManageGlobalContent(),
-            'translations' => collect(),
-        ]);
+        return redirect()->route('admin.articles.index', ['create' => 1]);
     }
 
     public function store(Request $request)
@@ -102,18 +104,7 @@ class ArticleController extends Controller
     public function edit(Request $request, Article $article)
     {
         $this->authorize('update', $article);
-        $user = $request->user();
-
-        return view('admin.articles.form', [
-            'article' => $article,
-            'channels' => Channel::orderBy('name')->get(),
-            'authors' => $this->assignableAuthors($user),
-            'statusOptions' => $this->statusOptions($request),
-            'canManageStatus' => $this->canManageStatus($request),
-            'canManageChannels' => $user->canManageGlobalContent(),
-            'canManageEditorialFlags' => $user->canManageGlobalContent(),
-            'translations' => $article->translations()->get()->keyBy('locale'),
-        ]);
+        return redirect()->route('admin.articles.index', ['edit' => $article->id]);
     }
 
     public function update(Request $request, Article $article)
@@ -582,6 +573,15 @@ class ArticleController extends Controller
         $body = preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $body) ?? $body;
         $body = preg_replace('/(href|src)\s*=\s*(["\'])\s*javascript:[^"\']*\2/i', '$1="#"', $body) ?? $body;
         return strip_tags($body, '<p><br><strong><b><em><i><u><s><h2><h3><h4><ul><ol><li><blockquote><a><img><figure><figcaption><pre><code><table><thead><tbody><tr><th><td>');
+    }
+
+    private function orderedChannels()
+    {
+        return Channel::orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->sortBy(fn (Channel $channel) => $channel->homepageRank())
+            ->values();
     }
 
     private function assignableAuthors(User $user)

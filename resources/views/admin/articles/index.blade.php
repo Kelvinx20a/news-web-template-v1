@@ -8,9 +8,32 @@
         baseAction: @js(url('/admin/artikel')),
         firstChannel: @js((string) $channels->first()?->id),
         firstAuthor: @js((string) $authors->first()?->id),
-        channels: @js($channels->map(fn ($channel) => ['id' => (string) $channel->id, 'name' => $channel->name, 'is_default' => (bool) $channel->is_default])->values()),
+        channels: @js($channels->map(fn ($channel) => [
+            'id' => (string) $channel->id,
+            'name' => $channel->name,
+            'is_default' => (bool) $channel->is_default,
+            'placement' => $channel->homepagePlacement(),
+            'group' => $channel->isArchive() ? 'ARSIP' : ($channel->is_default ? 'SECTION BERANDA' : 'KATEGORI TAMBAHAN'),
+        ])->values()),
         filterChannel: @js((string) request('channel_id', '')),
         filterStatus: @js((string) request('status', '')),
+        initialOpen: @js(request()->has('create') ? 'create' : (request()->filled('edit') ? 'edit' : '')),
+        initialEdit: @js(($initialEdit ? collect([$initialEdit]) : collect())->map(function ($article) {
+            $translations = $article->translations->keyBy('locale');
+            return [
+                'id' => $article->id, 'title' => $article->title, 'body' => $article->body,
+                'image_caption' => $article->image_caption, 'keywords' => $article->keywords,
+                'channel_id' => $article->channel_id, 'author_id' => $article->author_id,
+                'image_url' => $article->image_url, 'status' => $article->status,
+                'is_featured' => (bool) $article->is_featured, 'is_editors_pick' => (bool) $article->is_editors_pick,
+                'is_opinion' => (bool) $article->is_opinion, 'show_in_lensa' => (bool) $article->show_in_lensa,
+                'translations' => collect(['en', 'zh'])->mapWithKeys(fn ($locale) => [$locale => [
+                    'title' => (string) ($translations->get($locale)->title ?? ''),
+                    'body' => (string) ($translations->get($locale)->body ?? ''),
+                    'is_ready' => (bool) ($translations->get($locale)->is_ready ?? false),
+                ]])->all(), 'media' => [],
+            ];
+        })->first()),
         channelAction: @js(route('admin.channels.store')),
         channelBaseAction: @js(url('/admin/kategori')),
         canManageChannels: @js($canManageChannels),
@@ -158,6 +181,44 @@
     </section>
     </x-admin.bulk>
 
+    {{-- Statistik artikel paling banyak dilihat --}}
+    <section class="article-view-stats" aria-labelledby="article-view-stats-title">
+        <div class="article-view-stats__head">
+            <div>
+                <p class="article-view-stats__kicker">STATISTIK KONTEN</p>
+                <h2 id="article-view-stats-title">Artikel Paling Banyak Dilihat</h2>
+                <p class="article-view-stats__sub">Peringkat berdasarkan total kunjungan artikel yang Anda kelola.</p>
+            </div>
+            <span class="article-view-stats__badge">TOP 5</span>
+        </div>
+
+        @if($topViewed->isNotEmpty())
+            @php($maxViews = max(1, (int) $topViewed->max('views_total')))
+            <ol class="article-view-stats__list">
+                @foreach($topViewed as $index => $viewed)
+                    <li>
+                        <a class="article-view-stat" href="{{ route('admin.articles.index', ['edit' => $viewed->id]) }}">
+                            <span class="article-view-stat__rank">{{ str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT) }}</span>
+                            <span class="article-view-stat__body">
+                                <strong>{{ $viewed->title }}</strong>
+                                <small>{{ $viewed->channel?->name }} &middot; {{ $viewed->author?->name }}</small>
+                                <span class="article-view-stat__bar" aria-hidden="true">
+                                    <span style="width: {{ max(4, (int) round(($viewed->views_total / $maxViews) * 100)) }}%"></span>
+                                </span>
+                            </span>
+                            <span class="article-view-stat__count">
+                                {{ number_format((int) $viewed->views_total, 0, ',', '.') }}
+                                <small>dilihat</small>
+                            </span>
+                        </a>
+                    </li>
+                @endforeach
+            </ol>
+        @else
+            <p class="article-view-stats__empty">Belum ada data kunjungan. Statistik akan muncul setelah artikel dibaca pengunjung.</p>
+        @endif
+    </section>
+
     {{-- Modal artikel --}}
     <div class="modal-overlay" x-show="formOpen" x-cloak role="dialog" aria-modal="true" aria-labelledby="article-modal-title">
         <div class="modal-backdrop" @click="closeForm()"></div>
@@ -226,22 +287,33 @@
                                 </button>
                                 <div class="dropdown-menu" x-show="channelOpen" x-cloak>
                                     <p class="dropdown-label">PILIH KATEGORI</p>
-                                    <template x-for="channel in channels" :key="channel.id">
-                                        <div class="channel-option" :class="String(form.channel_id) === String(channel.id) && 'is-selected'">
-                                            <button
-                                                class="dropdown-option channel-option-main"
-                                                type="button"
-                                                @click="form.channel_id = String(channel.id); channelOpen = false"
-                                            >
-                                                <span class="flex-1" x-text="channel.name"></span>
-                                                <svg x-show="String(form.channel_id) === String(channel.id)" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
-                                            </button>
-                                            <span class="channel-lock" x-show="channel.is_default" title="Kategori default tidak dapat dihapus" aria-label="Kategori default">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-                                            </span>
-                                            <button class="channel-delete" type="button" x-show="canManageChannels && !channel.is_default" title="Hapus kategori" aria-label="Hapus kategori" @click.stop="askDeleteChannel(channel)">
-                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
-                                            </button>
+                                    <template x-for="(channel, index) in channels" :key="channel.id">
+                                        <div>
+                                            <p
+                                                class="dropdown-label channel-group-label"
+                                                x-show="index === 0 || channels[index - 1].group !== channel.group"
+                                                x-text="channel.group"
+                                                x-cloak
+                                            ></p>
+                                            <div class="channel-option" :class="String(form.channel_id) === String(channel.id) && 'is-selected'">
+                                                <button
+                                                    class="dropdown-option channel-option-main"
+                                                    type="button"
+                                                    @click="form.channel_id = String(channel.id); channelOpen = false"
+                                                >
+                                                    <span class="flex-1">
+                                                        <span class="block" x-text="channel.name"></span>
+                                                        <small class="channel-option-placement" x-text="channel.placement"></small>
+                                                    </span>
+                                                    <svg x-show="String(form.channel_id) === String(channel.id)" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+                                                </button>
+                                                <span class="channel-lock" x-show="channel.is_default" title="Kategori default tidak dapat dihapus" aria-label="Kategori default">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                                                </span>
+                                                <button class="channel-delete" type="button" x-show="canManageChannels && !channel.is_default" title="Hapus kategori" aria-label="Hapus kategori" @click.stop="askDeleteChannel(channel)">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+                                                </button>
+                                            </div>
                                         </div>
                                     </template>
                                     <div class="dropdown-manage" x-show="canManageChannels" x-cloak>
@@ -255,6 +327,7 @@
                                         </button>
                                     </div>
                                 </div>
+                                <p class="channel-placement-hint">Pilihan diurutkan sesuai susunan section di beranda.</p>
                             </div>
 
                             <div class="field dropdown" @click.outside="authorOpen = false">
@@ -324,9 +397,19 @@
                             <p class="section-hint">Tambahkan beberapa foto, lalu tentukan sampul dan keterangan tiap foto. Video dikelola terpisah di menu Video.</p>
                         </div>
                     </div>
+                    <div class="form-guide">
+                        <span class="form-guide-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>
+                        </span>
+                        <div>
+                            <strong>Ukuran foto untuk carousel artikel</strong>
+                            <p>Gunakan <b>1600 &times; 900 px</b> dengan rasio <b>16:9</b> agar gambar tidak terpotong frame. Minimum <b>1280 &times; 720 px</b>, format JPG/WebP, ukuran file maksimal sekitar <b>500 KB</b>.</p>
+                        </div>
+                    </div>
                     <div class="form-grid">
                         <div
                             class="dropzone"
+                            data-upload-manual
                             :class="dragActive && 'is-dragging'"
                             @dragover.prevent="dragActive = true"
                             @dragleave.prevent="dragActive = false"
@@ -339,28 +422,35 @@
                             <span class="dropzone-media">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
                             </span>
-                            <strong class="dropzone-title" x-text="mediaItems.length ? `${mediaItems.length} foto siap disimpan` : 'Tambahkan foto'"></strong>
-                            <small class="text-xs text-ink-soft">Drag &amp; drop beberapa foto atau pilih dari perangkat &middot; JPG, PNG, WebP &middot; maksimal 20 file</small>
+                            <strong class="dropzone-title" x-text="mediaItems.some((item) => item.pending) ? 'Menyiapkan pratinjau foto...' : mediaItems.length ? `${mediaItems.length} foto siap disimpan` : 'Tambahkan foto'"></strong>
+                            <small class="text-xs text-ink-soft">Drag &amp; drop beberapa foto atau pilih dari perangkat &middot; JPG, PNG, WebP &middot; maksimal 20 file &middot; disarankan 16:9</small>
                             <label class="admin-btn admin-btn-sm admin-btn-ghost" for="article-media">Pilih foto</label>
                         </div>
 
                         <div class="media-grid" x-show="mediaItems.length" x-cloak>
                             <template x-for="(item, index) in mediaItems" :key="item.key">
-                                <div class="media-card" :class="item.is_cover && 'is-cover'">
-                                    <div class="media-card-preview">
-                                        <img :src="item.url" :alt="item.caption || item.name">
-                                        <span class="media-card-cover" x-show="item.is_cover">Sampul</span>
+                                <div class="media-card-wrap">
+                                    <div class="media-card" :class="item.is_cover && 'is-cover'">
+                                        <div class="media-card-preview">
+                                            <template x-if="!item.pending && item.url">
+                                                <img :src="item.url" :alt="item.caption || item.name">
+                                            </template>
+                                            <span class="media-card-cover" x-show="item.is_cover && !item.pending">Sampul</span>
+                                            <span class="media-card-loading" x-show="item.pending" x-cloak>Menyiapkan pratinjau...</span>
+                                        </div>
+                                        <div class="media-card-tools">
+                                            <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Jadikan sampul" :disabled="item.is_cover" @click="setCover(item)">Sampul</button>
+                                            <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Pindah ke kiri" :disabled="index === 0" @click="moveMedia(item, -1)">&larr;</button>
+                                            <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Pindah ke kanan" :disabled="index === mediaItems.length - 1" @click="moveMedia(item, 1)">&rarr;</button>
+                                        </div>
+                                        <div class="media-card-caption">
+                                            <input class="input" type="text" x-model="item.caption" @input="syncMediaInput()" placeholder="Keterangan foto..." :aria-label="`Keterangan ${item.name}`">
+                                            <small class="block truncate pt-1 text-xs text-ink-soft" x-text="item.name"></small>
+                                        </div>
                                     </div>
-                                    <div class="media-card-tools">
-                                        <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Jadikan sampul" :disabled="item.is_cover" @click="setCover(item)">Sampul</button>
-                                        <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Pindah ke kiri" :disabled="index === 0" @click="moveMedia(item, -1)">&larr;</button>
-                                        <button class="admin-btn admin-btn-sm admin-btn-ghost" type="button" title="Pindah ke kanan" :disabled="index === mediaItems.length - 1" @click="moveMedia(item, 1)">&rarr;</button>
-                                        <button class="admin-btn admin-btn-sm admin-btn-soft-red" type="button" title="Hapus foto" @click="removeMedia(item)">Hapus</button>
-                                    </div>
-                                    <div class="media-card-caption">
-                                        <input class="input" type="text" x-model="item.caption" @input="syncMediaInput()" placeholder="Keterangan foto..." :aria-label="`Keterangan ${item.name}`">
-                                        <small class="block truncate pt-1 text-xs text-ink-soft" x-text="item.name"></small>
-                                    </div>
+                                    <button class="media-card-remove" type="button" title="Hapus foto" aria-label="Hapus foto" @click="removeMedia(item)">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                    </button>
                                 </div>
                             </template>
                         </div>
@@ -635,8 +725,18 @@
                 </button>
             </div>
             <div class="grid gap-4 p-6">
+                <div class="form-guide">
+                    <span class="form-guide-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>
+                    </span>
+                    <div>
+                        <strong>Ukuran gambar disarankan</strong>
+                        <p>1600 &times; 900 px &middot; rasio 16:9 &middot; minimum 1280 &times; 720 px &middot; JPG/WebP &middot; maksimal ~500 KB. Pratinjau muncul setelah unggah selesai.</p>
+                    </div>
+                </div>
                 <label
                     class="dropzone image-dropzone"
+                    data-upload-manual
                     :class="imageDragActive && 'is-dragging'"
                     @dragover.prevent="imageDragActive = true"
                     @dragenter.prevent="imageDragActive = true"
@@ -648,10 +748,10 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
                     </span>
                     <span class="dropzone-title" x-text="imageUploading ? 'Mengunggah gambar...' : 'Tarik gambar ke sini atau klik untuk memilih'"></span>
-                    <span class="dropzone-hint">JPG, PNG, WebP, atau GIF &middot; maksimal 5 MB</span>
+                    <span class="dropzone-hint">JPG, PNG, WebP, atau GIF &middot; maksimal 5 MB &middot; disarankan 16:9</span>
                     <span class="image-upload-name" x-show="imageUploadName && !imageUploading" x-text="imageUploadName" x-cloak></span>
                 </label>
-                <template x-if="imageForm.url">
+                <template x-if="imageForm.url && !imageUploading">
                     <div class="image-upload-preview">
                         <img :src="imageForm.url" alt="Pratinjau gambar">
                     </div>

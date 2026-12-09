@@ -3,9 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Services\ContentCache;
 
 class VideoCategory extends Model
 {
+    protected static function booted(): void
+    {
+        static::saved(fn () => ContentCache::bump(ContentCache::VIDEOS_VERSION));
+        static::deleted(fn () => ContentCache::bump(ContentCache::VIDEOS_VERSION));
+    }
     protected $fillable = ['name', 'slug', 'color', 'sort_order', 'is_active', 'is_default'];
 
     protected $casts = [

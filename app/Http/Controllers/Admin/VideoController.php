@@ -40,6 +40,7 @@ class VideoController extends Controller
             ->ordered();
 
         $videos = $query->paginate(15)->withQueryString();
+        $initialVideo = $request->filled('edit') ? Video::with('translations')->find((int) $request->input('edit')) : null;
 
         return view('admin.videos.index', [
             'videos' => $videos,
@@ -60,6 +61,18 @@ class VideoController extends Controller
                 'published_at' => $video->published_at?->format('Y-m-d\TH:i') ?? '',
                 'is_active' => (bool) $video->is_active,
             ])->values()->all(),
+            'initialEdit' => $initialVideo ? [
+                'id' => $initialVideo->id, 'title' => $initialVideo->title,
+                'video_category_id' => (string) $initialVideo->video_category_id,
+                'youtube' => $initialVideo->youtube_url ?: $initialVideo->youtube_id,
+                'description' => $initialVideo->description,
+                'translations' => collect(['en', 'zh'])->mapWithKeys(fn (string $locale) => [$locale => [
+                    'description' => (string) ($initialVideo->translations->firstWhere('locale', $locale)?->description ?? ''),
+                    'is_ready' => (bool) ($initialVideo->translations->firstWhere('locale', $locale)?->is_ready ?? false),
+                ]])->all(), 'sort_order' => $initialVideo->sort_order,
+                'published_at' => $initialVideo->published_at?->format('Y-m-d\\TH:i') ?? '',
+                'is_active' => (bool) $initialVideo->is_active,
+            ] : null,
             'q' => $q,
             'filterCategory' => $filterCategory,
             'filterActive' => $filterActive,
@@ -78,7 +91,7 @@ class VideoController extends Controller
     {
         abort_unless($request->user()?->isInternal(), 403);
 
-        return $this->form(new Video);
+        return redirect()->route('admin.videos.index', ['create' => 1]);
     }
 
     public function storeVideo(Request $request)
@@ -107,7 +120,7 @@ class VideoController extends Controller
     {
         abort_unless($request->user()?->isInternal(), 403);
 
-        return $this->form($video);
+        return redirect()->route('admin.videos.index', ['edit' => $video->id]);
     }
 
     public function updateVideo(Request $request, Video $video)
@@ -298,17 +311,6 @@ class VideoController extends Controller
         }
 
         return back()->with('toast', $this->activity->toast($log, 'deleted'));
-    }
-
-    private function form(Video $video)
-    {
-        return view('admin.videos.form', [
-            'video' => $video,
-            'categories' => VideoCategory::orderBy('sort_order')->get(),
-            'translations' => collect(['en', 'zh'])->mapWithKeys(fn (string $locale) => [
-                $locale => $video->translations()->where('locale', $locale)->first(),
-            ])->all(),
-        ]);
     }
 
     private function validateVideo(Request $request): array

@@ -76,7 +76,7 @@
         <div>
             <div class="section-head mb-5 flex items-end justify-between gap-4 border-b border-line pb-3">
                 <h2>NASIONAL & POLITIK</h2>
-                <a href="#">Kanal Nasional →</a>
+                <a href="#">Kategori Nasional →</a>
             </div>
             <div class="divide-y divide-line">
                 @foreach($national as $item)

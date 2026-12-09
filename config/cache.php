@@ -78,6 +78,11 @@ return [
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 
+        'content' => [
+            'driver' => 'failover',
+            'stores' => array_values(array_filter(array_map('trim', explode(',', env('CONTENT_CACHE_STORES', 'database'))))),
+        ],
+
         'dynamodb' => [
             'driver' => 'dynamodb',
             'key' => env('AWS_ACCESS_KEY_ID'),

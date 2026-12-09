@@ -13,6 +13,8 @@
         videos: @js($videoPayload),
         filterCategory: @js((string) $filterCategory),
         filterActive: @js((string) $filterActive),
+        initialOpen: @js(request()->has('create') ? 'create' : (request()->filled('edit') ? 'edit' : '')),
+        initialEdit: @js($initialEdit),
     })"
     @keydown.escape.window="handleEscape()"
     @keydown.ctrl.enter.window.prevent="submitForm()"
@@ -230,7 +232,7 @@
                         </div>
                         <label class="field sm:col-span-2">
                             <span>Link atau ID YouTube <i class="req">*</i></span>
-                            <input class="input" type="text" name="youtube_url" x-model="form.youtube" maxlength="255" placeholder="https://www.youtube.com/watch?v=..." required>
+                            <input class="input" type="text" name="youtube_url" x-model="form.youtube" @input="stopPreview()" maxlength="255" placeholder="https://www.youtube.com/watch?v=..." required>
                             <small class="text-xs font-normal text-ink-soft">Mendukung watch, youtu.be, embed, shorts, live, atau ID 11 karakter.</small>
                             <span class="form-error" x-show="form.youtube && !youtubeId" x-cloak>Link belum dikenali. Periksa kembali tautan atau ID video.</span>
                         </label>
@@ -238,12 +240,33 @@
 
                     <div class="mt-4 overflow-hidden rounded-xl border border-line bg-ink">
                         <template x-if="youtubePreview">
-                            <iframe class="aspect-video w-full" :src="youtubePreview" title="Pratinjau video YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                            <div class="relative">
+                                <template x-if="!previewPlaying">
+                                    <button type="button" class="group relative block w-full" @click="startPreview()" aria-label="Putar pratinjau video YouTube">
+                                        <img class="aspect-video w-full object-cover opacity-90 transition group-hover:opacity-100" :src="youtubeThumb" alt="" loading="lazy">
+                                        <span class="absolute inset-0 grid place-items-center bg-black/25">
+                                            <span class="grid h-14 w-14 place-items-center rounded-full bg-white/95 text-ink shadow-lg transition group-hover:scale-105">
+                                                <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg>
+                                            </span>
+                                        </span>
+                                        <span class="absolute bottom-3 left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-semibold tracking-wide text-white">YouTube · <span x-text="youtubeId"></span></span>
+                                    </button>
+                                </template>
+                                <template x-if="previewPlaying">
+                                    <iframe class="aspect-video w-full" :src="youtubePreview" title="Pratinjau video YouTube" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                                </template>
+                            </div>
                         </template>
                         <div class="grid aspect-video place-items-center gap-2 text-center text-paper/60" x-show="!youtubePreview">
                             <svg class="mx-auto h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3V9Z"/></svg>
                             <p class="text-xs">Pratinjau video muncul otomatis setelah tautan valid.</p>
                         </div>
+                    </div>
+
+                    <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" x-show="youtubePreview" x-cloak>
+                        <a class="font-semibold text-accent underline-offset-2 hover:underline" :href="youtubeWatchUrl" target="_blank" rel="noopener noreferrer">Buka di YouTube</a>
+                        <button type="button" class="text-ink-soft hover:text-ink" x-show="previewPlaying" @click="stopPreview()">Tutup pratinjau</button>
+                        <span class="text-ink-soft">Jika pratinjau tidak dapat diputar di sini, gunakan tautan YouTube.</span>
                     </div>
 
                     <div class="form-grid cols-2 mt-4">
